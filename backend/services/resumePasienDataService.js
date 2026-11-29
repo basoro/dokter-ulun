@@ -1005,6 +1005,10 @@ class ResumePasienDataService {
           pr.nip,
           COALESCE(d.nm_dokter, '') AS pegawai
         FROM pemeriksaan_ranap pr
+        INNER JOIN dpjp_ranap dr
+          ON dr.no_rawat = pr.no_rawat
+         AND dr.kd_dokter = pr.nip
+         AND UPPER(COALESCE(dr.jenis_dpjp, '')) = 'UTAMA'
         LEFT JOIN dokter d ON d.kd_dokter = pr.nip
         WHERE pr.no_rawat = ?
         ORDER BY pr.tgl_perawatan DESC, pr.jam_rawat DESC
