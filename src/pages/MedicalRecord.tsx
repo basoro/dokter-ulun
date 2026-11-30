@@ -14737,9 +14737,8 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                               >
                                 <BadgeAlert className="mt-0.5 h-4 w-4 shrink-0" />
                                 <span>
-                                  Obat kronis: sebelumnya diresepkan {chronicLimit.previous_quantity} unit, {chronicLimit.days_since} hari lalu.
-                                  {' '}Batas total sampai hari ke-31 adalah {chronicLimit.total_limit} unit;
-                                  {' '}Sisa maksimal yang boleh diresepkan {chronicLimit.max_quantity} unit.
+                                  Obat kronis: jumlah yang boleh diresepkan {chronicLimit.total_limit} unit.
+                                  {' '}
                                   {exceedsChronicLimit ? ' Jumlah yang dimasukkan melewati batas; kurangi jumlah sebelum menyimpan.' : ''}
                                 </span>
                               </div>
