@@ -1,5 +1,8 @@
 import { executeQuery, getConnection } from '../config/database.js';
 
+// Batas maksimal jumlah obat kronis yang boleh diresepkan dalam satu kunjungan.
+const CHRONIC_MAX_QUANTITY = 8;
+
 class PrescriptionDataService {
   getEnvValue(key) {
     const upper = String(key || '').trim();
@@ -574,7 +577,7 @@ class PrescriptionDataService {
         chronic_no_rawat: String(row.chronic_no_rawat || '').trim(),
         previous_quantity: Number(row.previous_quantity) || 0,
         days_since: daysSince,
-        max_quantity: Math.max(0, 31 - daysSince)
+        max_quantity: CHRONIC_MAX_QUANTITY
       });
     }
 
@@ -660,7 +663,7 @@ class PrescriptionDataService {
       const limit = limits.get(code);
       if (limit && quantity > limit.max_quantity) {
         throw new Error(
-          `Obat ${code} masih dalam masa resep kronis (${limit.days_since} hari). Jumlah maksimal saat ini ${limit.max_quantity} sampai hari ke-31.`
+          `Obat ${code} adalah obat kronis. Jumlah maksimal yang dapat diresepkan dalam kunjungan ini adalah ${limit.max_quantity}.`
         );
       }
     }
