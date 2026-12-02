@@ -6348,7 +6348,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
       const payload = await response.json();
       const data = payload?.data ?? payload ?? {};
 
-      if (String(data.status || '').trim() === 'ada' && Number(data.hari_sebelumnya ?? 0) <= 30) {
+      if (String(data.status || '').trim() === 'ada' && Number(data.hari_sebelumnya ?? 0) <= 29) {
         window.alert(
           "⚠️ PERINGATAN ADA RESEP PASIEN OBAT KRONIS\n\n" +
           "Pasien tidak bisa diberikan obat 1 bulan karena masih ada resep kronis sebelumnya\n" +

@@ -556,7 +556,7 @@ class PrescriptionDataService {
         AND rd.kode_brng IN (${placeholders})
         AND CAST(rd.jml AS DECIMAL(12, 3)) >= mao.jml
         AND DATE(mv.tgl_registrasi) <= DATE(current_visit.tgl_registrasi)
-        AND DATEDIFF(DATE(current_visit.tgl_registrasi), DATE(mv.tgl_registrasi)) BETWEEN 0 AND 30
+        AND DATEDIFF(DATE(current_visit.tgl_registrasi), DATE(mv.tgl_registrasi)) BETWEEN 0 AND 29
       ORDER BY DATE(mv.tgl_registrasi) DESC, ro.tgl_peresepan DESC, ro.jam DESC, ro.no_resep DESC
     `;
     const queryParams = [normalizedNoRawat, ...normalizedCodes];
@@ -1845,7 +1845,12 @@ class PrescriptionDataService {
     const tanggalBerikutnyaBase = this.parseMysqlDateTimeAsLocal(`${tanggalKronis} ${jamKronisRaw}`) || new Date(kronisTimestamp.getTime());
     tanggalBerikutnyaBase.setDate(tanggalBerikutnyaBase.getDate() + 30);
     const hariSebelumnya = Math.floor((Date.now() - kronisTimestamp.getTime()) / 86400000);
-    if (!Number.isFinite(hariSebelumnya) || Date.now() >= tanggalBerikutnyaBase.getTime()) {
+    // Masa resep kronis 29 hari: hari ke-30 (tanggal resep + 30 hari) sudah boleh diresepkan lagi.
+    const hariIniYmd = this.formatDateToLocalYmd(new Date());
+    if (
+      !Number.isFinite(hariSebelumnya) ||
+      hariIniYmd >= this.formatDateToLocalYmd(tanggalBerikutnyaBase)
+    ) {
       return {
         success: true,
         data: { status: 'tidak' }
