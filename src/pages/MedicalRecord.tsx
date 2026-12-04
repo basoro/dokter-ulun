@@ -7283,13 +7283,16 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     if (hasMedicineItems) {
       // Periksa batas resep kronis untuk setiap item obat yang disalin,
       // supaya alert kronis tetap tampil seperti saat memilih obat manual.
+      // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap.
       setChronicMedicineLimits({});
-      newMedication.obat.forEach((item, index) => {
-        const kodeBrng = String(item.kode_brng || '').trim();
-        if (kodeBrng) {
-          void checkChronicMedicineLimit(targetMedIndex, index, kodeBrng, '');
-        }
-      });
+      if (targetStatus !== 'Ranap') {
+        newMedication.obat.forEach((item, index) => {
+          const kodeBrng = String(item.kode_brng || '').trim();
+          if (kodeBrng) {
+            void checkChronicMedicineLimit(targetMedIndex, index, kodeBrng, '');
+          }
+        });
+      }
 
       // Stok obat disesuaikan dengan status rawat tujuan (depo/bangsal yang aktif).
       void refreshMedicationStocksForStatus(targetMedIndex, targetStatus, newMedication);
@@ -7351,9 +7354,10 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
         throw new Error('Detail obat untuk resep ini tidak ditemukan');
       }
 
+      const loadedPrescriptionStatus = (med.status || mapPrescriptionSourceToStatus(med.source)) as PrescriptionStatus;
       setMedications([{
         tanggal: getPrescriptionDateOnly(med.tanggal),
-        status: med.status || mapPrescriptionSourceToStatus(med.source),
+        status: loadedPrescriptionStatus,
         set_kronis: false,
         set_prb: false,
         obat: detailMedicines.map((item: any) => ({
@@ -7366,9 +7370,12 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
         }))
       }]);
       setChronicMedicineLimits({});
-      detailMedicines.forEach((item: any, index: number) => {
-        void checkChronicMedicineLimit(0, index, String(item.kode_brng || '').trim(), med.no_resep);
-      });
+      // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap.
+      if (loadedPrescriptionStatus !== 'Ranap') {
+        detailMedicines.forEach((item: any, index: number) => {
+          void checkChronicMedicineLimit(0, index, String(item.kode_brng || '').trim(), med.no_resep);
+        });
+      }
       setMedicineOptions({});
       setMedicineSearchOpen({});
       setMedicineSearchQuery({});
@@ -14546,7 +14553,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                       <h5 className="font-medium">Daftar Obat:</h5>
                       {medication.obat.map((obat, obatIndex) => {
                         const fieldKey = getMedicineFieldKey(medIndex, obatIndex);
-                        const chronicLimit = chronicMedicineLimits[fieldKey]?.kode_brng === obat.kode_brng
+                        // Alert/batas obat kronis per item tidak berlaku pada resep Rawat Inap.
+                        const chronicLimit = medication.status !== 'Ranap'
+                          && chronicMedicineLimits[fieldKey]?.kode_brng === obat.kode_brng
                           ? chronicMedicineLimits[fieldKey]
                           : undefined;
                         const requestedQuantity = Number(String(obat.jumlah || '').replace(',', '.'));
@@ -14622,7 +14631,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                                                 stok: Number(option.stok) || 0,
                                                 kategori_ddd: option.kategori_ddd || ''
                                               });
-                                              void checkChronicMedicineLimit(medIndex, obatIndex, option.kode_brng);
+                                              if (medication.status !== 'Ranap') {
+                                                void checkChronicMedicineLimit(medIndex, obatIndex, option.kode_brng);
+                                              }
                                               setMedicineSearchQuery((previous) => ({
                                                 ...previous,
                                                 [fieldKey]: option.nama_brng
