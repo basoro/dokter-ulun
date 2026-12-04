@@ -638,7 +638,12 @@ class PrescriptionDataService {
     };
   }
 
-  async validateChronicPrescriptionMedicines(connection, no_rawat, medicines, excludedNoResep = '') {
+  async validateChronicPrescriptionMedicines(connection, no_rawat, medicines, excludedNoResep = '', prescriptionStatus = '') {
+    // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap.
+    if (this.normalizePrescriptionStatus(prescriptionStatus) === 'ranap') {
+      return;
+    }
+
     const quantitiesByCode = new Map();
     for (const medicine of Array.isArray(medicines) ? medicines : []) {
       const code = String(medicine.kode_brng || '').trim();
@@ -1273,7 +1278,7 @@ class PrescriptionDataService {
       const normalizedMedicines = await this.normalizeMedicines(medicines);
       const normalizedCompounds = await this.normalizeCompounds(connection, compounds);
 
-      await this.validateChronicPrescriptionMedicines(connection, no_rawat, normalizedMedicines);
+      await this.validateChronicPrescriptionMedicines(connection, no_rawat, normalizedMedicines, '', resolvedPrescriptionStatus);
 
       if (!normalizedMedicines.length && !normalizedCompounds.length) {
         throw new Error('Minimal satu obat atau satu racikan harus diisi');
@@ -1529,7 +1534,13 @@ class PrescriptionDataService {
 
       const noRawatHeader = String(header.no_rawat || '').trim();
       const headerStatus = String(header.status || '').trim();
-      await this.validateChronicPrescriptionMedicines(connection, noRawatHeader, normalizedMedicines, no_resep);
+      await this.validateChronicPrescriptionMedicines(
+        connection,
+        noRawatHeader,
+        normalizedMedicines,
+        no_resep,
+        normalizedPrescriptionStatus || headerStatus
+      );
       const resolvedStatus = normalizedPrescriptionStatus || (await this.resolvePrescriptionStatus(connection, noRawatHeader, headerStatus));
       const stockBangsalCode = await this.resolveStockBangsalCode(connection, noRawatHeader, resolvedStatus);
       const compoundMedicineRequests = normalizedCompounds.flatMap((compound) => (
