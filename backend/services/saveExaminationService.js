@@ -438,6 +438,127 @@ class SaveExaminationService {
       connection.release();
     }
   }
+
+  /**
+   * Simpan data Monitoring Observasi ke tabel mlite_observasi.
+   * Field tabel: td, hr, rr, t, gcs, spo2, akral, urine, ntg, drain, terapy, petugas.
+   */
+  static async saveObservasi(payload = {}) {
+    const noRawat = String(payload.no_rawat || '').trim();
+    const petugas = String(payload.petugas || '').trim();
+
+    if (!noRawat) {
+      throw new Error('Missing required field: no_rawat');
+    }
+
+    const connection = await pool.getConnection();
+
+    try {
+      const fields = ['td', 'hr', 'rr', 't', 'gcs', 'spo2', 'akral', 'urine', 'ntg', 'drain', 'terapy'];
+      const values = fields.map((field) => String(payload[field] ?? '').trim());
+
+      const query = `
+        INSERT INTO mlite_observasi (
+          no_rawat, tanggal, jam, td, hr, rr, t, gcs, spo2, akral, urine, ntg, drain, terapy, petugas
+        ) VALUES (?, CURDATE(), CURTIME(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `;
+
+      const [result] = await connection.execute(query, [noRawat, ...values, petugas]);
+
+      return {
+        success: true,
+        message: 'Data observasi berhasil disimpan',
+        table: 'mlite_observasi',
+        data: {
+          no_rawat: noRawat,
+          affectedRows: result.affectedRows,
+          id: result.insertId
+        }
+      };
+    } catch (error) {
+      console.error('Error saving observasi:', error);
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  /**
+   * Riwayat Monitoring Observasi dari tabel mlite_observasi untuk satu kunjungan.
+   */
+  static async getObservasiHistory(noRawat) {
+    const normalizedNoRawat = String(noRawat || '').trim();
+
+    if (!normalizedNoRawat) {
+      throw new Error('Missing required field: no_rawat');
+    }
+
+    const connection = await pool.getConnection();
+
+    try {
+      const query = `
+        SELECT
+          id,
+          no_rawat,
+          DATE_FORMAT(tanggal, '%Y-%m-%d') AS tanggal,
+          TIME_FORMAT(jam, '%H:%i:%s') AS jam,
+          td, hr, rr, t, gcs, spo2, akral, urine, ntg, drain, terapy, petugas,
+          created_at, updated_at
+        FROM mlite_observasi
+        WHERE no_rawat = ?
+        ORDER BY tanggal DESC, jam DESC, created_at DESC
+      `;
+
+      const [rows] = await connection.execute(query, [normalizedNoRawat]);
+
+      return {
+        success: true,
+        data: rows
+      };
+    } catch (error) {
+      console.error('Error getting observasi history:', error);
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  /**
+   * Hapus satu data Monitoring Observasi berdasarkan id.
+   */
+  static async deleteObservasi({ id } = {}) {
+    const normalizedId = Number(id);
+
+    if (!Number.isFinite(normalizedId) || normalizedId <= 0) {
+      throw new Error('Missing required field: id');
+    }
+
+    const connection = await pool.getConnection();
+
+    try {
+      const query = `DELETE FROM mlite_observasi WHERE id = ?`;
+      const [result] = await connection.execute(query, [normalizedId]);
+
+      if (result.affectedRows === 0) {
+        throw new Error('Data observasi tidak ditemukan');
+      }
+
+      return {
+        success: true,
+        message: 'Data observasi berhasil dihapus',
+        table: 'mlite_observasi',
+        data: {
+          id: normalizedId,
+          affectedRows: result.affectedRows
+        }
+      };
+    } catch (error) {
+      console.error('Error deleting observasi:', error);
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
 }
 
 export default SaveExaminationService;
