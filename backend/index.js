@@ -418,6 +418,70 @@ app.delete('/api/konsul-terapi/:no_rawat/:tgl_perawatan/:jam_rawat', async (req,
   }
 });
 
+// Monitoring Observasi (khusus IGD) - simpan data observasi ke mlite_observasi
+app.post('/api/observasi', async (req, res) => {
+  try {
+    const result = await SaveExaminationService.saveObservasi(req.body || {});
+    await auditCrudSuccess(req, 'observasi', 'create', result);
+    res.json(result);
+  } catch (error) {
+    await auditCrudFailure(req, 'observasi', 'create', error);
+    console.error('Save observasi error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Monitoring Observasi (khusus IGD) - riwayat observasi dari mlite_observasi
+app.get('/api/observasi/history', async (req, res) => {
+  try {
+    const { no_rawat: noRawat } = req.query;
+
+    if (!noRawat) {
+      return res.status(400).json({
+        success: false,
+        error: 'no_rawat is required'
+      });
+    }
+
+    const result = await SaveExaminationService.getObservasiHistory(noRawat);
+    res.json(result);
+  } catch (error) {
+    console.error('Get observasi history error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Monitoring Observasi (khusus IGD) - hapus satu data observasi
+app.delete('/api/observasi/:id', async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        error: 'id is required'
+      });
+    }
+
+    const result = await SaveExaminationService.deleteObservasi({ id });
+    await auditCrudSuccess(req, 'observasi', 'delete', result, { id });
+    res.json(result);
+  } catch (error) {
+    await auditCrudFailure(req, 'observasi', 'delete', error, { id });
+    console.error('Delete observasi error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 app.get('/api/triase-igd/master', async (_req, res) => {
   try {
     const result = await TriageIgdService.getMasterOptions();

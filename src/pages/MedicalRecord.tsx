@@ -27,6 +27,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from 'next-themes';
 import { formatDateTimeWIB, parseDateLike, formatUIDate, formatUIDateTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -408,7 +409,7 @@ interface ProcedureOption {
 type ProcedureStatusRawat = 'Ralan' | 'Ranap';
 type LabStatusRawat = 'Ralan' | 'Ranap' | 'IGD';
 type RadiologyStatusRawat = 'Ralan' | 'Ranap' | 'IGD';
-type OutpatientExaminationSectionTabValue = 'examinations' | 'asmed-ralan' | 'echo-echocardiography' | 'rehab-medik' | 'konsul-terapi';
+type OutpatientExaminationSectionTabValue = 'examinations' | 'asmed-ralan' | 'echo-echocardiography' | 'rehab-medik' | 'konsul-terapi' | 'monitoring-observasi';
 type KonsulTerapiHistoryItem = {
   tgl_perawatan: string;
   jam_rawat: string;
@@ -417,6 +418,26 @@ type KonsulTerapiHistoryItem = {
   nip: string | null;
   nm_dokter: string | null;
   created_at: string | null;
+};
+type ObservasiHistoryItem = {
+  id: number;
+  no_rawat: string;
+  tanggal: string;
+  jam: string;
+  td: string | null;
+  hr: string | null;
+  rr: string | null;
+  t: string | null;
+  gcs: string | null;
+  spo2: string | null;
+  akral: string | null;
+  urine: string | null;
+  ntg: string | null;
+  drain: string | null;
+  terapy: string | null;
+  petugas: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 };
 type InpatientExaminationSectionTabValue = 'examinations' | 'asmed-ralan' | 'balance-cairan' | 'sbar' | 'ventilator' | 'ekstrapiramidal' | 'echo-echocardiography' | 'rehab-medik';
 type VisitDetailSectionFilterValue = 'all' | 'triase' | 'catatan' | 'pemeriksaan' | 'diagnosa' | 'tindakan' | 'resep' | 'laboratorium' | 'radiologi' | 'pemeriksaan-jantung';
@@ -1118,6 +1139,24 @@ const parseGcsValue = (value?: string | number | null) => {
   return parseVitalNumber(normalized);
 };
 
+// Peta warna gelap ke warna yang lebih terang agar tetap terbaca di dark mode.
+const darkModeColorMap: Record<string, string> = {
+  '#0f172a': '#cbd5e1', // Diastolik
+  '#2563eb': '#60a5fa', // Sistolik
+  '#7c3aed': '#a78bfa', // HR/Nadi
+  '#db2777': '#f472b6', // RR/Respirasi
+  '#ea580c': '#fb923c', // T/Suhu
+  '#059669': '#34d399', // GCS
+  '#dc2626': '#f87171', // SpO2
+};
+
+const adaptChartColor = (color: string, isDarkMode: boolean): string => {
+  if (!isDarkMode) {
+    return color;
+  }
+  return darkModeColorMap[color.toLowerCase()] || color;
+};
+
 const vitalChartSeries = [
   { key: 'systolic', title: 'Sistolik', color: '#2563eb', unit: 'mmHg' },
   { key: 'diastolic', title: 'Diastolik', color: '#0f172a', unit: 'mmHg' },
@@ -1129,6 +1168,21 @@ const vitalChartSeries = [
 ] as const;
 
 type VitalChartSeriesKey = typeof vitalChartSeries[number]['key'];
+
+const observasiChartSeries = [
+  { key: 'systolic', title: 'Sistolik', color: '#2563eb', unit: 'mmHg' },
+  { key: 'diastolic', title: 'Diastolik', color: '#0f172a', unit: 'mmHg' },
+  { key: 'hr', title: 'HR', color: '#7c3aed', unit: 'x/menit' },
+  { key: 'rr', title: 'RR', color: '#db2777', unit: 'x/menit' },
+  { key: 't', title: 'T', color: '#ea580c', unit: 'C' },
+  { key: 'gcs', title: 'GCS', color: '#059669', unit: 'skor' },
+  { key: 'spo2', title: 'SpO2', color: '#dc2626', unit: '%' },
+  { key: 'urine', title: 'Urine', color: '#eab308', unit: 'ml' },
+  { key: 'ntg', title: 'NTG', color: '#f97316', unit: 'ml' },
+  { key: 'drain', title: 'Drain', color: '#a855f7', unit: 'ml' },
+] as const;
+
+type ObservasiChartSeriesKey = typeof observasiChartSeries[number]['key'];
 
 const balanceCairanChartSeries = [
   { key: 'minum', title: 'Minum', color: '#38bdf8', unit: 'ml' },
@@ -1723,6 +1777,8 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
   const [aiScribeResult, setAiScribeResult] = useState('');
   const { toast } = useToast();
   const { user } = useAuth();
+  const { resolvedTheme } = useTheme();
+  const isDarkMode = resolvedTheme === 'dark';
   const currentUsername = String(user?.username || '').trim();
   useEffect(() => {
     let isActive = true;
@@ -2003,6 +2059,8 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
   const [konsulTerapiHistory, setKonsulTerapiHistory] = useState<KonsulTerapiHistoryItem[]>([]);
   const [isLoadingKonsulTerapiHistory, setIsLoadingKonsulTerapiHistory] = useState(false);
   const [deletingKonsulTerapiKey, setDeletingKonsulTerapiKey] = useState('');
+  const [observasiHistory, setObservasiHistory] = useState<ObservasiHistoryItem[]>([]);
+  const [isLoadingObservasiHistory, setIsLoadingObservasiHistory] = useState(false);
   const effectiveLabFormNoRawat = useMemo(
     () => String(labFormNoRawat || formattedNoRawat || '').trim(),
     [formattedNoRawat, labFormNoRawat]
@@ -2198,6 +2256,18 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     suhu: true,
     gcs: true,
     spo2: true,
+  }));
+  const [visibleObservasiSeries, setVisibleObservasiSeries] = useState<Record<ObservasiChartSeriesKey, boolean>>(() => ({
+    systolic: true,
+    diastolic: true,
+    hr: true,
+    rr: true,
+    t: true,
+    gcs: true,
+    spo2: true,
+    urine: false,
+    ntg: false,
+    drain: false,
   }));
   const [visibleBalanceCairanSeries, setVisibleBalanceCairanSeries] = useState<Record<BalanceCairanChartSeriesKey, boolean>>(() => ({
     minum: false,
@@ -3288,6 +3358,40 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     [echoCardiographyEntries, selectedEchoCardiographyKey]
   );
   const activeVitalSeries = vitalChartSeries.filter((series) => visibleVitalSeries[series.key]);
+  const observasiChartData = React.useMemo(() => {
+    const sorted = [...observasiHistory].sort((a, b) => {
+      const aKey = `${a.tanggal} ${a.jam}`;
+      const bKey = `${b.tanggal} ${b.jam}`;
+      return aKey.localeCompare(bKey);
+    });
+
+    return sorted.map((item, index) => {
+      const bp = parseBloodPressure(item.td);
+      const datePart = item.tanggal || '';
+      const timePart = item.jam || '00:00';
+      const label = datePart
+        ? `${datePart.slice(8, 10)}/${datePart.slice(5, 7)} ${timePart.slice(0, 5)}`
+        : `#${index + 1}`;
+
+      return {
+        id: item.id,
+        label,
+        fullDate: datePart,
+        fullTime: timePart,
+        systolic: bp.systolic,
+        diastolic: bp.diastolic,
+        hr: parseVitalNumber(item.hr),
+        rr: parseVitalNumber(item.rr),
+        t: parseVitalNumber(item.t),
+        gcs: parseGcsValue(item.gcs),
+        spo2: parseVitalNumber(item.spo2),
+        urine: parseVitalNumber(item.urine),
+        ntg: parseVitalNumber(item.ntg),
+        drain: parseVitalNumber(item.drain),
+      };
+    });
+  }, [observasiHistory]);
+  const activeObservasiSeries = observasiChartSeries.filter((series) => visibleObservasiSeries[series.key]);
   const activeBalanceCairanSeries = balanceCairanChartSeries.filter((series) => visibleBalanceCairanSeries[series.key]);
   const isFocusedExaminationsLoaded =
     !formattedNoRawat ||
@@ -3757,6 +3861,197 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
           </div>
         </CardContent>
       </Card>
+    );
+  };
+
+  const fetchObservasiHistory = async () => {
+    if (!formattedNoRawat) {
+      setObservasiHistory([]);
+      return;
+    }
+
+    try {
+      setIsLoadingObservasiHistory(true);
+
+      const response = await fetch(
+        `${API_URLS.OBSERVASI}/history?no_rawat=${encodeURIComponent(formattedNoRawat)}`
+      );
+
+      const responseJson = await response.json().catch(() => null);
+
+      if (!response.ok || !responseJson?.success) {
+        throw new Error(responseJson?.error || `HTTP error! status: ${response.status}`);
+      }
+
+      setObservasiHistory(Array.isArray(responseJson?.data) ? responseJson.data : []);
+    } catch (error) {
+      console.error('Error fetching observasi history:', error);
+      setObservasiHistory([]);
+      toast({
+        title: 'Gagal memuat riwayat observasi',
+        description: error instanceof Error ? error.message : 'Gagal memuat riwayat observasi',
+        variant: 'destructive'
+      });
+    } finally {
+      setIsLoadingObservasiHistory(false);
+    }
+  };
+
+  const renderObservasiSection = () => {
+    if (!formattedNoRawat) {
+      return (
+        <div className="border border-dashed rounded-lg p-6 text-sm text-muted-foreground bg-muted/20">
+          Pilih kunjungan pasien IGD terlebih dahulu untuk melihat monitoring observasi.
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-4">
+        {observasiChartData.length > 0 && (
+          <div className="border rounded-lg p-4 bg-card space-y-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div>
+                <h4 className="font-medium">Grafik Monitoring Observasi</h4>
+                <p className="text-xs text-muted-foreground">
+                  Tampilkan atau sembunyikan jenis observasi sesuai kebutuhan
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {observasiChartSeries.map((series) => {
+                  const hasData = observasiChartData.some((item) => item[series.key] !== null);
+                  const seriesColor = adaptChartColor(series.color, isDarkMode);
+
+                  return (
+                    <Button
+                      key={series.key}
+                      type="button"
+                      variant={visibleObservasiSeries[series.key] ? 'default' : 'outline'}
+                      size="sm"
+                      disabled={!hasData}
+                      onClick={() => setVisibleObservasiSeries((previous) => ({
+                        ...previous,
+                        [series.key]: !previous[series.key]
+                      }))}
+                      className="gap-2"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: seriesColor }}
+                      />
+                      {series.title}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {activeObservasiSeries.some((series) => observasiChartData.some((item) => item[series.key] !== null)) ? (
+              <ResponsiveContainer width="100%" height={340}>
+                <LineChart data={observasiChartData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#ccc'} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: isDarkMode ? '#94a3b8' : '#666' }} minTickGap={24} axisLine={{ stroke: isDarkMode ? '#475569' : '#666' }} />
+                  <YAxis tick={{ fontSize: 12, fill: isDarkMode ? '#94a3b8' : '#666' }} width={40} axisLine={{ stroke: isDarkMode ? '#475569' : '#666' }} />
+                  <Tooltip
+                    labelFormatter={(label, payload) => {
+                      const point = payload?.[0]?.payload;
+                      return point ? `${point.fullDate} ${point.fullTime}` : label;
+                    }}
+                    formatter={(value: number | string | Array<number | string>, name: string) => {
+                      const activeSeries = observasiChartSeries.find((series) => series.title === name);
+                      return [`${value} ${activeSeries?.unit || ''}`.trim(), name];
+                    }}
+                    contentStyle={{
+                      backgroundColor: isDarkMode ? '#0f172a' : '#fff',
+                      border: `1px solid ${isDarkMode ? '#334155' : '#e5e7eb'}`,
+                      color: isDarkMode ? '#f8fafc' : '#0f172a'
+                    }}
+                  />
+                  <Legend wrapperStyle={{ color: isDarkMode ? '#e2e8f0' : undefined }} />
+                  {activeObservasiSeries.map((series) => (
+                    <Line
+                      key={series.key}
+                      type="monotone"
+                      dataKey={series.key}
+                      name={series.title}
+                      stroke={adaptChartColor(series.color, isDarkMode)}
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                      connectNulls
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-[340px] flex items-center justify-center text-sm text-muted-foreground border border-dashed rounded-md">
+                Pilih minimal satu jenis observasi yang memiliki data untuk ditampilkan.
+              </div>
+            )}
+          </div>
+        )}
+        <div>
+          <p className="mb-3 text-sm font-medium">Monitoring Observasi</p>
+          {isLoadingObservasiHistory ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Memuat data observasi...
+            </div>
+          ) : observasiHistory.length === 0 ? (
+            <div className="border border-dashed rounded-lg p-6 text-sm text-muted-foreground bg-muted/20">
+              Belum ada data observasi pada kunjungan ini.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-muted/40">
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">NO</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">Tgl/Jam</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">TD</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">HR</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">RR</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">T</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">GCS</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">SpO2</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">AKRAL</th>
+                    <th colSpan={3} className="border p-2 text-center font-semibold">OUTPUT</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">TERAPI/TIND</th>
+                    <th rowSpan={2} className="border p-2 text-center align-middle font-semibold">PETUGAS</th>
+                  </tr>
+                  <tr className="bg-muted/40">
+                    <th className="border p-2 text-center font-semibold">URINE</th>
+                    <th className="border p-2 text-center font-semibold">NTG</th>
+                    <th className="border p-2 text-center font-semibold">DRAIN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {observasiHistory.map((item, index) => (
+                    <tr key={item.id} className="hover:bg-muted/20">
+                      <td className="border p-2 text-center">{index + 1}</td>
+                      <td className="border p-2 text-center whitespace-nowrap">
+                        <div>{formatUIDate(item.tanggal)}</div>
+                        <div className="text-xs text-muted-foreground">{item.jam}</div>
+                      </td>
+                      <td className="border p-2 text-center">{item.td || '-'}</td>
+                      <td className="border p-2 text-center">{item.hr || '-'}</td>
+                      <td className="border p-2 text-center">{item.rr || '-'}</td>
+                      <td className="border p-2 text-center">{item.t || '-'}</td>
+                      <td className="border p-2 text-center">{item.gcs || '-'}</td>
+                      <td className="border p-2 text-center">{item.spo2 || '-'}</td>
+                      <td className="border p-2 text-center">{item.akral || '-'}</td>
+                      <td className="border p-2 text-center">{item.urine || '-'}</td>
+                      <td className="border p-2 text-center">{item.ntg || '-'}</td>
+                      <td className="border p-2 text-center">{item.drain || '-'}</td>
+                      <td className="border p-2 whitespace-pre-wrap">{item.terapy || '-'}</td>
+                      <td className="border p-2 text-center">{item.petugas || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
     );
   };
   const renderExaminationRoleFilter = () => (
@@ -8991,6 +9286,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     if (!isIgdVisit && outpatientExaminationSectionTab === 'konsul-terapi') {
       setOutpatientExaminationSectionTab('examinations');
     }
+    if (!isIgdVisit && outpatientExaminationSectionTab === 'monitoring-observasi') {
+      setOutpatientExaminationSectionTab('examinations');
+    }
   }, [echoCardiographyAccess, inpatientExaminationSectionTab, outpatientExaminationSectionTab, isIgdVisit]);
 
   useEffect(() => {
@@ -9000,6 +9298,16 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     }
 
     void fetchKonsulTerapiHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formattedNoRawat, isIgdVisit]);
+
+  useEffect(() => {
+    if (!isIgdVisit) {
+      setObservasiHistory([]);
+      return;
+    }
+
+    void fetchObservasiHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formattedNoRawat, isIgdVisit]);
 
@@ -12773,6 +13081,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                         <div className="flex flex-wrap gap-2">
                           {vitalChartSeries.map((series) => {
                             const hasData = vitalChartData.some((item) => item[series.key] !== null);
+                            const seriesColor = adaptChartColor(series.color, isDarkMode);
 
                             return (
                               <Button
@@ -12789,7 +13098,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                               >
                                 <span
                                   className="h-2.5 w-2.5 rounded-full"
-                                  style={{ backgroundColor: series.color }}
+                                  style={{ backgroundColor: seriesColor }}
                                 />
                                 {series.title}
                               </Button>
@@ -12801,9 +13110,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                       {activeVitalSeries.some((series) => vitalChartData.some((item) => item[series.key] !== null)) ? (
                         <ResponsiveContainer width="100%" height={340}>
                           <LineChart data={vitalChartData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="label" tick={{ fontSize: 12 }} minTickGap={24} />
-                            <YAxis tick={{ fontSize: 12 }} width={40} />
+                            <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#ccc'} />
+                            <XAxis dataKey="label" tick={{ fontSize: 12, fill: isDarkMode ? '#94a3b8' : '#666' }} minTickGap={24} axisLine={{ stroke: isDarkMode ? '#475569' : '#666' }} />
+                            <YAxis tick={{ fontSize: 12, fill: isDarkMode ? '#94a3b8' : '#666' }} width={40} axisLine={{ stroke: isDarkMode ? '#475569' : '#666' }} />
                             <Tooltip
                               labelFormatter={(label, payload) => {
                                 const point = payload?.[0]?.payload;
@@ -12813,15 +13122,20 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                                 const activeSeries = vitalChartSeries.find((series) => series.title === name);
                                 return [`${value} ${activeSeries?.unit || ''}`.trim(), name];
                               }}
+                              contentStyle={{
+                                backgroundColor: isDarkMode ? '#0f172a' : '#fff',
+                                border: `1px solid ${isDarkMode ? '#334155' : '#e5e7eb'}`,
+                                color: isDarkMode ? '#f8fafc' : '#0f172a'
+                              }}
                             />
-                            <Legend />
+                            <Legend wrapperStyle={{ color: isDarkMode ? '#e2e8f0' : undefined }} />
                             {activeVitalSeries.map((series) => (
                               <Line
                                 key={series.key}
                                 type="monotone"
                                 dataKey={series.key}
                                 name={series.title}
-                                stroke={series.color}
+                                stroke={adaptChartColor(series.color, isDarkMode)}
                                 strokeWidth={2}
                                 dot={{ r: 3 }}
                                 connectNulls
@@ -13729,6 +14043,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                           {isIgdVisit && (
                             <TabsTrigger value="konsul-terapi">Konsul Terapi</TabsTrigger>
                           )}
+                          {isIgdVisit && (
+                            <TabsTrigger value="monitoring-observasi">Monitoring Observasi</TabsTrigger>
+                          )}
                           {echoCardiographyAccess && (
                             <TabsTrigger value="echo-echocardiography">Pemeriksaan Jantung</TabsTrigger>
                           )}
@@ -13749,6 +14066,12 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                         {isIgdVisit && (
                           <TabsContent value="konsul-terapi" className="space-y-4">
                             {renderKonsulTerapiSection()}
+                          </TabsContent>
+                        )}
+
+                        {isIgdVisit && (
+                          <TabsContent value="monitoring-observasi" className="space-y-4">
+                            {renderObservasiSection()}
                           </TabsContent>
                         )}
 
