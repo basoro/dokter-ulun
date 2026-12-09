@@ -498,15 +498,18 @@ class SaveExaminationService {
     try {
       const query = `
         SELECT
-          id,
-          no_rawat,
-          DATE_FORMAT(tanggal, '%Y-%m-%d') AS tanggal,
-          TIME_FORMAT(jam, '%H:%i:%s') AS jam,
-          td, hr, rr, t, gcs, spo2, akral, urine, ntg, drain, terapy, petugas,
-          created_at, updated_at
-        FROM mlite_observasi
-        WHERE no_rawat = ?
-        ORDER BY tanggal DESC, jam DESC, created_at DESC
+          o.id,
+          o.no_rawat,
+          DATE_FORMAT(o.tanggal, '%Y-%m-%d') AS tanggal,
+          TIME_FORMAT(o.jam, '%H:%i:%s') AS jam,
+          o.td, o.hr, o.rr, o.t, o.gcs, o.spo2, o.akral, o.urine, o.ntg, o.drain, o.terapy,
+          o.petugas,
+          COALESCE(NULLIF(mu.fullname, ''), o.petugas) AS petugas_nama,
+          o.created_at, o.updated_at
+        FROM mlite_observasi o
+        LEFT JOIN mlite_users mu ON mu.username = o.petugas
+        WHERE o.no_rawat = ?
+        ORDER BY o.tanggal DESC, o.jam DESC, o.created_at DESC
       `;
 
       const [rows] = await connection.execute(query, [normalizedNoRawat]);
