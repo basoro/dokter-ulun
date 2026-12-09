@@ -436,6 +436,7 @@ type ObservasiHistoryItem = {
   drain: string | null;
   terapy: string | null;
   petugas: string | null;
+  petugas_nama?: string | null;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -4043,7 +4044,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                       <td className="border p-2 text-center">{item.ntg || '-'}</td>
                       <td className="border p-2 text-center">{item.drain || '-'}</td>
                       <td className="border p-2 whitespace-pre-wrap">{item.terapy || '-'}</td>
-                      <td className="border p-2 text-center">{item.petugas || '-'}</td>
+                      <td className="border p-2 text-center">{item.petugas_nama || item.petugas || '-'}</td>
                     </tr>
                   ))}
                 </tbody>
