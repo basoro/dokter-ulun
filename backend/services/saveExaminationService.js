@@ -503,6 +503,7 @@ class SaveExaminationService {
           DATE_FORMAT(o.tanggal, '%Y-%m-%d') AS tanggal,
           TIME_FORMAT(o.jam, '%H:%i:%s') AS jam,
           o.td, o.hr, o.rr, o.t, o.gcs, o.spo2, o.akral, o.urine, o.ntg, o.drain, o.terapy,
+          o.keterangan,
           o.petugas,
           COALESCE(NULLIF(mu.fullname, ''), o.petugas) AS petugas_nama,
           o.created_at, o.updated_at
