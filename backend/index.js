@@ -1123,6 +1123,21 @@ app.get('/api/pacs/viewer-link', async (req, res) => {
   }
 });
 
+app.get('/api/operation-reports-history/:no_rkm_medis', async (req, res) => {
+  try {
+    const { no_rkm_medis } = req.params;
+    const { exclude_no_rawat = '' } = req.query;
+    const result = await OperationReportService.getPreviousVisitReports(no_rkm_medis, exclude_no_rawat);
+    res.json(result);
+  } catch (error) {
+    console.error('Error getting operation report history:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Gagal memuat riwayat laporan operasi'
+    });
+  }
+});
+
 app.get('/api/operation-reports/:no_rawat', async (req, res) => {
   try {
     const { no_rawat } = req.params;

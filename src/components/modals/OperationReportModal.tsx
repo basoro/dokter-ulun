@@ -5,12 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Edit, Trash2, Scissors, Calendar, Loader2, Upload, FileImage, FileText, ExternalLink, X } from 'lucide-react';
+import { Plus, Edit, Trash2, Scissors, Calendar, Loader2, Upload, FileImage, FileText, ExternalLink, X, ChevronDown, ChevronUp, History } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { API_URLS } from '@/config/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { DatePickerPopover } from "@/components/DatePickerPopover";
 import { StatusPill } from "@/components/StatusPill";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { format } from "date-fns";
 import { id as indonesianLocale } from "date-fns/locale";
 import { formatUIDate } from "@/lib/date-utils";
@@ -30,12 +31,17 @@ interface OperationReport {
   dokter_laporan?: string;
   dokter_operator?: string;
   dokter_anestesi?: string;
+  no_rkm_medis?: string;
+  tgl_registrasi?: string;
+  status_lanjut?: string;
+  nm_poli?: string;
 }
 
 interface OperationReportModalProps {
   isOpen: boolean;
   onClose: () => void;
   noRawat: string;
+  noRkmMedis?: string;
 }
 
 interface OperationReportDigitalFile {
@@ -55,7 +61,7 @@ const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 const ACCEPTED_FILE_EXTENSIONS = '.jpg,.jpeg,.png,.pdf';
 
-export const OperationReportModal: React.FC<OperationReportModalProps> = ({ isOpen, onClose, noRawat }) => {
+export const OperationReportModal: React.FC<OperationReportModalProps> = ({ isOpen, onClose, noRawat, noRkmMedis }) => {
   const { user } = useAuth();
   const [reports, setReports] = useState<OperationReport[]>([]);
   const [digitalFiles, setDigitalFiles] = useState<OperationReportDigitalFile[]>([]);
@@ -68,6 +74,10 @@ export const OperationReportModal: React.FC<OperationReportModalProps> = ({ isOp
   const [editingItem, setEditingItem] = useState<OperationReport | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [selectedUploadFiles, setSelectedUploadFiles] = useState<File[]>([]);
+  const [previousVisitReports, setPreviousVisitReports] = useState<OperationReport[]>([]);
+  const [previousVisitLoading, setPreviousVisitLoading] = useState(false);
+  const [previousVisitLoaded, setPreviousVisitLoaded] = useState(false);
+  const [showPreviousVisitReports, setShowPreviousVisitReports] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [formData, setFormData] = useState<OperationReport>({
     id: undefined,
@@ -135,6 +145,9 @@ export const OperationReportModal: React.FC<OperationReportModalProps> = ({ isOp
     if (isOpen) {
       fetchReports();
       fetchDigitalFiles();
+      setShowPreviousVisitReports(false);
+      setPreviousVisitLoaded(false);
+      setPreviousVisitReports([]);
     }
   }, [isOpen, noRawat]);
 
@@ -174,6 +187,53 @@ export const OperationReportModal: React.FC<OperationReportModalProps> = ({ isOp
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchPreviousVisitReports = async () => {
+    const normalizedNoRkmMedis = String(noRkmMedis || '').trim();
+
+    if (!normalizedNoRkmMedis) {
+      setPreviousVisitReports([]);
+      setPreviousVisitLoaded(true);
+      return;
+    }
+
+    setPreviousVisitLoading(true);
+    try {
+      const query = new URLSearchParams();
+      if (noRawat) {
+        query.set('exclude_no_rawat', noRawat);
+      }
+
+      const response = await fetch(
+        `${API_URLS.OPERATION_REPORTS_HISTORY}/${encodeURIComponent(normalizedNoRkmMedis)}${query.toString() ? `?${query.toString()}` : ''}`
+      );
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Gagal memuat riwayat laporan operasi');
+      }
+
+      setPreviousVisitReports(result.data || []);
+      setPreviousVisitLoaded(true);
+    } catch (error) {
+      console.error('Error fetching previous visit operation reports:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Gagal memuat riwayat laporan operasi",
+        variant: "destructive",
+      });
+    } finally {
+      setPreviousVisitLoading(false);
+    }
+  };
+
+  const handleTogglePreviousVisitReports = async (open: boolean) => {
+    setShowPreviousVisitReports(open);
+
+    if (open && !previousVisitLoaded && !previousVisitLoading) {
+      await fetchPreviousVisitReports();
     }
   };
 
@@ -838,6 +898,120 @@ export const OperationReportModal: React.FC<OperationReportModalProps> = ({ isOp
               </Card>
             )}
           </div>
+
+          <div className="flex justify-start pt-2">
+            <Button
+              variant="outline"
+              disabled={!noRkmMedis}
+              onClick={() => void handleTogglePreviousVisitReports(!showPreviousVisitReports)}
+            >
+              <History className="h-4 w-4 mr-2" />
+              Lihat Riwayat Operasi
+              {showPreviousVisitReports ? (
+                <ChevronUp className="h-4 w-4 ml-2" />
+              ) : (
+                <ChevronDown className="h-4 w-4 ml-2" />
+              )}
+            </Button>
+          </div>
+
+          <Collapsible open={showPreviousVisitReports}>
+            <CollapsibleContent className="space-y-3">
+              <Card className="border-dashed">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">Riwayat Operasi Kunjungan Sebelumnya</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {previousVisitLoading && (
+                    <div className="py-6 flex items-center justify-center text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Memuat riwayat operasi...
+                    </div>
+                  )}
+                  {!previousVisitLoading && previousVisitReports.map((report) => (
+                    <Card key={`history-${report.id || `${report.no_rawat}-${report.tanggal_op}`}`}>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <Calendar className="h-4 w-4" />
+                          {report.nm_op || report.post_op || report.pre_op || 'Laporan Operasi'} - {formatUIDate(report.tanggal_op)}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <div className="flex flex-col gap-1 text-sm text-muted-foreground md:flex-row md:flex-wrap md:items-center md:gap-2">
+                          {report.no_rawat ? <span>No. Rawat {report.no_rawat}</span> : null}
+                          {report.tgl_registrasi ? (
+                            <>
+                              <span className="hidden md:inline">•</span>
+                              <span>Kunjungan {formatUIDate(report.tgl_registrasi)}</span>
+                            </>
+                          ) : null}
+                          {report.nm_poli ? (
+                            <>
+                              <span className="hidden md:inline">•</span>
+                              <span>{report.nm_poli}</span>
+                            </>
+                          ) : null}
+                          {report.status_lanjut ? (
+                            <>
+                              <span className="hidden md:inline">•</span>
+                              <span>{report.status_lanjut}</span>
+                            </>
+                          ) : null}
+                        </div>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Tanggal Operasi</p>
+                            <p className="text-sm">{formatUIDate(report.tanggal_op)}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Nama Operasi</p>
+                            <p className="text-sm">{report.nm_op || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Dokter Operator</p>
+                            <p className="text-sm">{report.dokter_operator || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Kirim PA</p>
+                            <p className="text-sm">{report.kirim_pa}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Dokter Anestesi</p>
+                            <p className="text-sm">{report.dokter_anestesi || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Implan</p>
+                            <p className="text-sm">{report.implan || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Diagnosa Pre-Operasi</p>
+                            <p className="text-sm">{report.pre_op || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Diagnosa Post-Operasi</p>
+                            <p className="text-sm">{report.post_op || '-'}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">Dokter Laporan</p>
+                            <p className="text-sm">{report.dokter_laporan || '-'}</p>
+                          </div>
+                          <div className="md:col-span-3">
+                            <p className="text-sm font-medium text-muted-foreground">Hasil Operasi</p>
+                            <p className="text-sm whitespace-pre-line break-words">{report.hasil_op || '-'}</p>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  {!previousVisitLoading && previousVisitLoaded && previousVisitReports.length === 0 && (
+                    <div className="text-center py-6 text-sm text-muted-foreground">
+                      Belum ada riwayat operasi kunjungan sebelumnya
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </CollapsibleContent>
+          </Collapsible>
         </div>
       </DialogContent>
     </Dialog>
