@@ -110,22 +110,106 @@ class OperationReportService {
 
     return {
       success: true,
-      data: rows.map((row) => ({
-        id: row.id,
-        no_rawat: row.no_rawat,
-        kd_dokter: row.kd_dokter || '',
-        tanggal_op: this.formatDateTimeLocal(row.tanggal_op) || row.tanggal_op || '',
-        hasil_op: row.hasil_op || '',
-        pre_op: row.pre_op || '',
-        post_op: row.post_op || '',
-        implan: row.implan || '',
-        kirim_pa: row.kirim_pa === 'Ya' ? 'Ya' : 'Tidak',
-        nm_op: row.nm_op || '',
-        created_at: this.formatDateTimeLocal(row.created_at) || row.created_at || '',
-        dokter_laporan: row.dokter_laporan || '',
-        dokter_operator: row.dokter_operator || '',
-        dokter_anestesi: row.dokter_anestesi || '',
-      })),
+      data: rows.map((row) => this.mapReportRow(row)),
+    };
+  }
+
+  static mapReportRow(row) {
+    return {
+      id: row.id,
+      no_rawat: row.no_rawat,
+      kd_dokter: row.kd_dokter || '',
+      tanggal_op: this.formatDateTimeLocal(row.tanggal_op) || row.tanggal_op || '',
+      hasil_op: row.hasil_op || '',
+      pre_op: row.pre_op || '',
+      post_op: row.post_op || '',
+      implan: row.implan || '',
+      kirim_pa: row.kirim_pa === 'Ya' ? 'Ya' : 'Tidak',
+      nm_op: row.nm_op || '',
+      created_at: this.formatDateTimeLocal(row.created_at) || row.created_at || '',
+      dokter_laporan: row.dokter_laporan || '',
+      dokter_operator: row.dokter_operator || '',
+      dokter_anestesi: row.dokter_anestesi || '',
+      no_rkm_medis: row.no_rkm_medis || '',
+      tgl_registrasi: row.tgl_registrasi || '',
+      status_lanjut: row.status_lanjut || '',
+      nm_poli: row.nm_poli || '',
+    };
+  }
+
+  static async getPreviousVisitReports(noRkmMedis, excludeNoRawat = '') {
+    const normalizedNoRkmMedis = String(noRkmMedis || '').trim();
+    const normalizedExcludeNoRawat = String(excludeNoRawat || '').trim();
+
+    if (!normalizedNoRkmMedis) {
+      throw new Error('no_rkm_medis wajib diisi');
+    }
+
+    const sql = `
+      SELECT
+        lo.id,
+        lo.no_rawat,
+        lo.kd_dokter,
+        lo.tanggal_op,
+        lo.hasil_op,
+        lo.pre_op,
+        lo.post_op,
+        lo.implan,
+        lo.kirim_pa,
+        lo.nm_op,
+        DATE_FORMAT(lo.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+        rp.no_rkm_medis,
+        DATE_FORMAT(rp.tgl_registrasi, '%Y-%m-%d') AS tgl_registrasi,
+        COALESCE(rp.status_lanjut, '') AS status_lanjut,
+        COALESCE(pol.nm_poli, '') AS nm_poli,
+        COALESCE(dl.nm_dokter, '') AS dokter_laporan,
+        COALESCE((
+          SELECT dop.nm_dokter
+          FROM operasi o
+          INNER JOIN dokter dop ON dop.kd_dokter = o.operator1
+          WHERE o.no_rawat = lo.no_rawat
+            AND (
+              o.tgl_operasi = lo.tanggal_op
+              OR DATE(o.tgl_operasi) = DATE(lo.tanggal_op)
+            )
+          ORDER BY
+            CASE WHEN o.tgl_operasi = lo.tanggal_op THEN 0 ELSE 1 END,
+            o.tgl_operasi DESC
+          LIMIT 1
+        ), '') AS dokter_operator,
+        COALESCE((
+          SELECT dans.nm_dokter
+          FROM operasi o
+          INNER JOIN dokter dans ON dans.kd_dokter = o.dokter_anestesi
+          WHERE o.no_rawat = lo.no_rawat
+            AND (
+              o.tgl_operasi = lo.tanggal_op
+              OR DATE(o.tgl_operasi) = DATE(lo.tanggal_op)
+            )
+          ORDER BY
+            CASE WHEN o.tgl_operasi = lo.tanggal_op THEN 0 ELSE 1 END,
+            o.tgl_operasi DESC
+          LIMIT 1
+        ), '') AS dokter_anestesi
+      FROM mlite_lap_op lo
+      INNER JOIN reg_periksa rp ON rp.no_rawat = lo.no_rawat
+      LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
+      LEFT JOIN dokter dl ON dl.kd_dokter = lo.kd_dokter
+      WHERE rp.no_rkm_medis = ?
+        AND (? = '' OR lo.no_rawat <> ?)
+        AND lo.deleted_at IS NULL
+      ORDER BY rp.tgl_registrasi DESC, lo.tanggal_op DESC, lo.id DESC
+    `;
+
+    const rows = await executeQuery(sql, [
+      normalizedNoRkmMedis,
+      normalizedExcludeNoRawat,
+      normalizedExcludeNoRawat,
+    ]);
+
+    return {
+      success: true,
+      data: rows.map((row) => this.mapReportRow(row)),
     };
   }
 

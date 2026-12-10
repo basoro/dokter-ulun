@@ -349,6 +349,7 @@ export const FloatingButtonsModal: React.FC<FloatingButtonsModalProps> = ({
         isOpen={activeModal === 'operation'} 
         onClose={closeModal}
         noRawat={noRawat}
+        noRkmMedis={noRkmMedis}
       />
     </>
   );
