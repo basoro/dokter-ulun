@@ -27,6 +27,7 @@ import Panduan from "./pages/Panduan";
 import Laboratorium from "./pages/Laboratorium";
 import Radiologi from "./pages/Radiologi";
 import Sidebar from "./components/Sidebar";
+import { ChevronRight } from "lucide-react";
 
 // Helper function to format no_rawat
 export const formatNoRawat = (noRawat: string) => {
@@ -76,6 +77,7 @@ const AppContent = () => {
   const [loading, setLoading] = React.useState(true);
   const isTabletOrMobile = useIsTabletOrMobile();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [medicalRecordSearchOpen, setMedicalRecordSearchOpen] = React.useState(false);
   const [canViewAuditHistory, setCanViewAuditHistory] = React.useState(false);
   const [canAccessLaboratorium, setCanAccessLaboratorium] = React.useState<boolean | null>(null);
@@ -168,7 +170,7 @@ const AppContent = () => {
       
       <div className="flex flex-1 w-full">
         {!isTabletOrMobile && (
-          <div className="w-64 shrink-0">
+          <div className={`${sidebarCollapsed ? 'w-0' : 'w-64'} shrink-0 transition-[width] duration-200`}>
             <Sidebar 
               doctorName={user?.name || ""} 
               doctorId={user?.username || ""}
@@ -177,9 +179,23 @@ const AppContent = () => {
               canAccessLaboratorium={Boolean(canAccessLaboratorium)}
               canAccessRadiologi={Boolean(canAccessRadiologi)}
               canAccessClinicalPathway={Boolean(canAccessClinicalPathway)}
+              collapsed={sidebarCollapsed}
+              onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
               onLogout={logout}
             />
           </div>
+        )}
+
+        {!isTabletOrMobile && sidebarCollapsed && (
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(false)}
+            aria-label="Tampilkan sidebar"
+            title="Tampilkan sidebar"
+            className="fixed left-0 top-20 z-40 flex h-9 w-6 items-center justify-center rounded-r-md border border-l-0 bg-white text-slate-500 shadow-sm transition-colors hover:text-primary dark:border-white/10 dark:bg-[#101317] dark:text-slate-400"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         )}
         
         <div className="flex-1 overflow-auto p-2 sm:p-4">
