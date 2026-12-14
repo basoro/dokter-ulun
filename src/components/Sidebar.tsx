@@ -20,7 +20,8 @@ import {
   ClipboardList,
   LogOut,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  ChevronLeft
 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import bgImage from '@/assets/profile-bg.png';
@@ -35,6 +36,8 @@ interface SidebarProps {
   canAccessLaboratorium?: boolean;
   canAccessRadiologi?: boolean;
   canAccessClinicalPathway?: boolean;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onClose?: () => void;
   onLogout?: () => void;
 }
@@ -53,6 +56,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   canAccessLaboratorium = false,
   canAccessRadiologi = false,
   canAccessClinicalPathway = false,
+  collapsed = false,
+  onToggleCollapse,
   onClose,
   onLogout
 }) => {
@@ -162,7 +167,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const secondaryMenuItems = menuItems.filter((item) => item.path !== '/' && item.path !== '/presensi');
 
   return (
-    <aside className="fixed left-0 top-0 z-30 flex h-[calc(100vh)] w-64 flex-col border-r bg-white shadow-sm transition-colors dark:border-white/10 dark:bg-[#101317] sm:top-16 sm:h-[calc(100vh-4rem)]">
+    <aside className={`fixed left-0 top-0 z-30 flex h-[calc(100vh)] w-64 flex-col border-r bg-white shadow-sm transition-all duration-200 dark:border-white/10 dark:bg-[#101317] sm:top-16 sm:h-[calc(100vh-4rem)] ${collapsed ? '-translate-x-full' : 'translate-x-0'}`}>
         <div 
           className="relative border-b p-4 dark:border-white/10"
           style={{
@@ -171,6 +176,17 @@ const Sidebar: React.FC<SidebarProps> = ({
             backgroundPosition: 'center',
           }}
         >
+        {onToggleCollapse ? (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Sembunyikan sidebar"
+            title="Sembunyikan sidebar"
+            className="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-md bg-black/25 text-white transition-colors hover:bg-black/40 focus:outline-none"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        ) : null}
         <div>
           <div className="flex">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 shadow-sm dark:bg-slate-900/90">
