@@ -28,6 +28,7 @@ interface HeaderProps {
   doctorId?: string;
   onLogout?: () => void;
   onMedicalRecordSearchClick?: () => void;
+  desktopNav?: React.ReactNode;
 }
 
 interface DoctorNotificationItem {
@@ -340,7 +341,8 @@ const Header: React.FC<HeaderProps> = ({
   username,
   doctorId,
   onLogout,
-  onMedicalRecordSearchClick
+  onMedicalRecordSearchClick,
+  desktopNav
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -964,8 +966,8 @@ const Header: React.FC<HeaderProps> = ({
   return (
     <>
     <header className="fixed left-0 right-0 top-0 z-50 h-16 w-full border-b border-white/10 bg-primary/95 shadow-md backdrop-blur dark:border-white/10 dark:bg-[#12151b]/95">
-      <div className="h-full flex items-center justify-between px-4 md:px-6">
-        <div className="flex items-center">
+      <div className="h-full flex items-center gap-3 px-4 md:px-6">
+        <div className="flex min-w-0 items-center">
           {isMobile && (
             <button 
               onClick={onMenuClick}
@@ -982,8 +984,14 @@ const Header: React.FC<HeaderProps> = ({
           />          
           <h1 className="text-white font-bold text-base md:text-lg truncate">{hospitalName}</h1>
         </div>
-        
-        <div className="flex items-center space-x-3 md:space-x-4">
+
+        {desktopNav ? (
+          <div className="hidden min-w-0 flex-1 items-center overflow-x-auto lg:flex">
+            {desktopNav}
+          </div>
+        ) : null}
+
+        <div className="ml-auto flex shrink-0 items-center space-x-3 md:space-x-4">
           <div className="relative hidden md:block">
             <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
               <Search className="h-4 w-4 text-white/60" />
