@@ -9,6 +9,11 @@ import {
   loadNotificationPreferences,
   saveNotificationPreferences
 } from '@/lib/notification-preferences';
+import {
+  type LayoutMode,
+  loadLayoutMode,
+  saveLayoutMode
+} from '@/lib/layout-preferences';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -78,10 +83,18 @@ const Settings: React.FC = () => {
   const [verifSoapMode, setVerifSoapMode] = React.useState<'self' | 'all'>('all');
   const [verifSoapSettingsLoaded, setVerifSoapSettingsLoaded] = React.useState(false);
   const [savingVerifSoap, setSavingVerifSoap] = React.useState(false);
+  const [layoutMode, setLayoutMode] = React.useState<LayoutMode>('sidebar');
 
   React.useEffect(() => {
     setPreferences(loadNotificationPreferences());
+    setLayoutMode(loadLayoutMode());
   }, []);
+
+  const handleLayoutModeChange = (mode: LayoutMode) => {
+    setLayoutMode(mode);
+    saveLayoutMode(mode);
+    toast.success('Gaya layout berhasil diperbarui.');
+  };
 
   React.useEffect(() => {
     if (!user?.username) {
@@ -364,11 +377,12 @@ const Settings: React.FC = () => {
       </div>
 
       <Tabs defaultValue="profil" className="w-full">
-        <TabsList className={`grid h-auto w-full grid-cols-2 gap-2 p-1 ${canManageSsrmeButton || (canManageAlertKronis && alertKronisSettingsLoaded) ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-2 p-1 md:grid-cols-5">
           <TabsTrigger value="profil" className="gap-2">
             <UserRound className="h-4 w-4" />
             Profil
-          </TabsTrigger>            <TabsTrigger value="umum" className="gap-2">
+          </TabsTrigger>
+          <TabsTrigger value="umum" className="gap-2">
             <SettingsIcon className="h-4 w-4" />
             Umum
           </TabsTrigger>
@@ -652,19 +666,40 @@ const Settings: React.FC = () => {
           </Card>
         </TabsContent>
 
-        {canManageSsrmeButton && (
-          <TabsContent value="umum">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-xl">
-                  <SettingsIcon className="h-5 w-5 text-primary" />
-                  Pengaturan Umum
-                </CardTitle>
-                <CardDescription>
-                  Atur fitur sistem yang sering digunakan.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+        <TabsContent value="umum">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <SettingsIcon className="h-5 w-5 text-primary" />
+                Pengaturan Umum
+              </CardTitle>
+              <CardDescription>
+                Atur fitur sistem yang sering digunakan.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-medium">Gaya Layout Menu</p>
+                  <p className="text-sm text-muted-foreground">
+                    Pilih tampilan menu: <span className="font-medium">Sidebar</span> (menu di samping kiri) atau <span className="font-medium">Topbar</span> (menu di header atas). Disimpan di perangkat ini.
+                  </p>
+                </div>
+                <Select
+                  value={layoutMode}
+                  onValueChange={(value) => handleLayoutModeChange(value as LayoutMode)}
+                >
+                  <SelectTrigger className="w-full sm:w-[220px]" aria-label="Gaya Layout Menu">
+                    <SelectValue placeholder="Pilih gaya layout" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sidebar">Sidebar (menu samping)</SelectItem>
+                    <SelectItem value="topbar">Topbar (menu atas)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {canManageSsrmeButton && (
                 <div className="flex items-center justify-between rounded-lg border p-4">
                   <div>
                     <p className="font-medium">Satu Sehat Rekam Medis</p>
@@ -680,52 +715,52 @@ const Settings: React.FC = () => {
                     aria-label="Satu Sehat Rekam Medis ON | OFF"
                   />
                 </div>
+              )}
 
-                {canManageAlertKronis && (
-                  <div className="flex items-center justify-between rounded-lg border p-4">
-                    <div>
-                      <p className="font-medium">Alert Obat Kronis</p>
-                      <p className="text-sm text-muted-foreground">
-                        Aktifkan atau nonaktifkan fitur alert untuk obat kronis per item obat.
-                      </p>
-                    </div>
-                    <Switch
-                      id="alert-kronis-toggle"
-                      checked={alertKronisEnabled}
-                      onCheckedChange={(checked) => void handleAlertKronisChange(checked)}
-                      disabled={savingAlertKronis}
-                      aria-label="Alert Obat Kronis ON | OFF"
-                    />
+              {canManageAlertKronis && (
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                  <div>
+                    <p className="font-medium">Alert Obat Kronis</p>
+                    <p className="text-sm text-muted-foreground">
+                      Aktifkan atau nonaktifkan fitur alert untuk obat kronis per item obat.
+                    </p>
                   </div>
-                )}
+                  <Switch
+                    id="alert-kronis-toggle"
+                    checked={alertKronisEnabled}
+                    onCheckedChange={(checked) => void handleAlertKronisChange(checked)}
+                    disabled={savingAlertKronis}
+                    aria-label="Alert Obat Kronis ON | OFF"
+                  />
+                </div>
+              )}
 
-                {canManageVerifSoap && (
-                  <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="font-medium">Verifikasi SOAP</p>
-                      <p className="text-sm text-muted-foreground">
-                        Pilih <span className="font-medium">Self</span> agar dokter hanya dapat memverifikasi SOAP miliknya sendiri, atau <span className="font-medium">All</span> agar semua SOAP rawat inap dapat diverifikasi.
-                      </p>
-                    </div>
-                    <Select
-                      value={verifSoapMode}
-                      onValueChange={(value) => void handleVerifSoapChange(value as 'self' | 'all')}
-                      disabled={savingVerifSoap || !verifSoapSettingsLoaded}
-                    >
-                      <SelectTrigger className="w-full sm:w-[220px]" aria-label="Verifikasi SOAP">
-                        <SelectValue placeholder="Pilih mode verifikasi" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="self">Self (SOAP sendiri)</SelectItem>
-                        <SelectItem value="all">All (Semua SOAP)</SelectItem>
-                      </SelectContent>
-                    </Select>
+              {canManageVerifSoap && (
+                <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium">Verifikasi SOAP</p>
+                    <p className="text-sm text-muted-foreground">
+                      Pilih <span className="font-medium">Self</span> agar dokter hanya dapat memverifikasi SOAP miliknya sendiri, atau <span className="font-medium">All</span> agar semua SOAP rawat inap dapat diverifikasi.
+                    </p>
                   </div>
-                )}
+                  <Select
+                    value={verifSoapMode}
+                    onValueChange={(value) => void handleVerifSoapChange(value as 'self' | 'all')}
+                    disabled={savingVerifSoap || !verifSoapSettingsLoaded}
+                  >
+                    <SelectTrigger className="w-full sm:w-[220px]" aria-label="Verifikasi SOAP">
+                      <SelectValue placeholder="Pilih mode verifikasi" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="self">Self (SOAP sendiri)</SelectItem>
+                      <SelectItem value="all">All (Semua SOAP)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               </CardContent>
             </Card>
           </TabsContent>
-        )}
       </Tabs>
     </div>
   );

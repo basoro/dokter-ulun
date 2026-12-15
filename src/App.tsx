@@ -27,7 +27,13 @@ import Panduan from "./pages/Panduan";
 import Laboratorium from "./pages/Laboratorium";
 import Radiologi from "./pages/Radiologi";
 import Sidebar from "./components/Sidebar";
+import TopbarNav from "./components/TopbarNav";
 import { ChevronRight } from "lucide-react";
+import {
+  LAYOUT_PREFERENCES_CHANGED_EVENT,
+  loadLayoutMode,
+  type LayoutMode
+} from "./lib/layout-preferences";
 
 // Helper function to format no_rawat
 export const formatNoRawat = (noRawat: string) => {
@@ -78,6 +84,7 @@ const AppContent = () => {
   const isTabletOrMobile = useIsTabletOrMobile();
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [layoutMode, setLayoutMode] = React.useState<LayoutMode>('sidebar');
   const [medicalRecordSearchOpen, setMedicalRecordSearchOpen] = React.useState(false);
   const [canViewAuditHistory, setCanViewAuditHistory] = React.useState(false);
   const [canAccessLaboratorium, setCanAccessLaboratorium] = React.useState<boolean | null>(null);
@@ -95,6 +102,29 @@ const AppContent = () => {
       setLoading(false);
     }, 800);
     return () => clearTimeout(timer);
+  }, []);
+
+  React.useEffect(() => {
+    setLayoutMode(loadLayoutMode());
+
+    const handleLayoutChange = (event: Event) => {
+      const detail = (event as CustomEvent<LayoutMode>).detail;
+      setLayoutMode(detail === 'topbar' ? 'topbar' : loadLayoutMode());
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key) {
+        setLayoutMode(loadLayoutMode());
+      }
+    };
+
+    window.addEventListener(LAYOUT_PREFERENCES_CHANGED_EVENT, handleLayoutChange as EventListener);
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      window.removeEventListener(LAYOUT_PREFERENCES_CHANGED_EVENT, handleLayoutChange as EventListener);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, []);
 
   React.useEffect(() => {
@@ -156,6 +186,8 @@ const AppContent = () => {
     );
   }
 
+  const useTopbarLayout = !isTabletOrMobile && layoutMode === 'topbar';
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 pt-16 text-foreground transition-colors dark:bg-[#0c0e12]">
       <Header 
@@ -166,10 +198,18 @@ const AppContent = () => {
         doctorId={user?.username}
         onLogout={logout}
         onMedicalRecordSearchClick={() => setMedicalRecordSearchOpen(true)}
+        desktopNav={useTopbarLayout ? (
+          <TopbarNav
+            canViewAuditHistory={canViewAuditHistory}
+            canAccessLaboratorium={Boolean(canAccessLaboratorium)}
+            canAccessRadiologi={Boolean(canAccessRadiologi)}
+            canAccessClinicalPathway={Boolean(canAccessClinicalPathway)}
+          />
+        ) : undefined}
       />
       
       <div className="flex flex-1 w-full">
-        {!isTabletOrMobile && (
+        {!isTabletOrMobile && !useTopbarLayout && (
           <div className={`${sidebarCollapsed ? 'w-0' : 'w-64'} shrink-0 transition-[width] duration-200`}>
             <Sidebar 
               doctorName={user?.name || ""} 
@@ -186,7 +226,7 @@ const AppContent = () => {
           </div>
         )}
 
-        {!isTabletOrMobile && sidebarCollapsed && (
+        {!isTabletOrMobile && !useTopbarLayout && sidebarCollapsed && (
           <button
             type="button"
             onClick={() => setSidebarCollapsed(false)}
