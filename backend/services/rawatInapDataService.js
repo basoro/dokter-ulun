@@ -280,7 +280,7 @@ class RawatInapDataService {
     const usernameLike = `%${String(normalizedUsername || '').trim()}%`;
     const normalizedClaimVerificationStatus = String(claimVerificationStatus || 'all').trim();
 
-    if (normalizedTab === 'rawat-bersama') {
+    if (normalizedTab === 'rawat-bersama' || normalizedTab === 'rawat-konsul') {
       if (accessibleDoctorCodes.length === 0) {
         return { condition: '1 = 0', params: [] };
       }
@@ -288,6 +288,7 @@ class RawatInapDataService {
       const doctorPlaceholders = this.buildInClausePlaceholders(accessibleDoctorCodes);
       const extraConditions = [];
       const extraParams = [];
+      const jenisDpjpList = normalizedTab === 'rawat-konsul' ? "'Konsul'" : "'Raber'";
 
       if (String(statusPulang || '').trim() === 'sudah-pulang') {
         extraConditions.push(this.getResumePendingFilter('rawat-bersama'));
@@ -332,7 +333,7 @@ class RawatInapDataService {
           FROM dpjp_ranap dr_raber
           WHERE dr_raber.no_rawat = ki.no_rawat
             AND dr_raber.kd_dokter IN (${doctorPlaceholders})
-            AND dr_raber.jenis_dpjp IN ('Raber', 'Konsul')
+            AND dr_raber.jenis_dpjp IN (${jenisDpjpList})
         )${extraConditions.length > 0 ? ` AND ${extraConditions.join(' AND ')}` : ''}`,
         params: [...accessibleDoctorCodes, ...extraParams]
       };
@@ -632,7 +633,7 @@ class RawatInapDataService {
   }
 
   static getRawatBersamaResumeSelect(normalizedTab = 'rawat-inap', accessibleDoctorCodes = []) {
-    if (normalizedTab !== 'rawat-bersama' || !accessibleDoctorCodes.length) {
+    if ((normalizedTab !== 'rawat-bersama' && normalizedTab !== 'rawat-konsul') || !accessibleDoctorCodes.length) {
       return {
         selectClause: `NULL AS rawat_bersama_resume_status`,
         params: []
@@ -679,6 +680,7 @@ class RawatInapDataService {
     const countTabs = [
       { key: 'rawat_inap', tab: 'rawat-inap' },
       { key: 'rawat_bersama', tab: 'rawat-bersama' },
+      { key: 'rawat_konsul', tab: 'rawat-konsul' },
       { key: 'rawat_gabung', tab: 'rawat-gabung' }
     ];
 
@@ -799,7 +801,7 @@ class RawatInapDataService {
         : this.getFromClause();
       const rawatBersamaResumeSelect = this.getRawatBersamaResumeSelect(normalizedTab, accessibleDoctorCodes);
       const keepMovementRows = this.shouldKeepMovementRows(normalizedStatusPulang);
-      const orderDirection = normalizedTab === 'rawat-inap' || normalizedTab === 'rawat-bersama' || normalizedTab === 'rawat-jaga-ranap'
+      const orderDirection = normalizedTab === 'rawat-inap' || normalizedTab === 'rawat-bersama' || normalizedTab === 'rawat-konsul' || normalizedTab === 'rawat-jaga-ranap'
         ? 'ASC'
         : 'DESC';
       console.log('WHERE clause:', whereClause);

@@ -12,7 +12,7 @@ import {
   Activity, ClipboardList, BedDouble, UserCircle, Building, MapPin,
   Phone, Heart, CalendarDays, FileText, Plus, X, Trash2, Image as ImageIcon, Clock, CreditCard,
   Copy, ChevronDown, ChevronUp, Brain, Check, CheckSquare, ChevronsUpDown, Pencil, Play,
-  BadgeAlert, Maximize2, Mic, Square, Info, Loader2, ExternalLink
+  BadgeAlert, Maximize2, Mic, Square, Info, Loader2, ExternalLink, Save
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -409,7 +409,7 @@ interface ProcedureOption {
 type ProcedureStatusRawat = 'Ralan' | 'Ranap';
 type LabStatusRawat = 'Ralan' | 'Ranap' | 'IGD';
 type RadiologyStatusRawat = 'Ralan' | 'Ranap' | 'IGD';
-type OutpatientExaminationSectionTabValue = 'examinations' | 'asmed-ralan' | 'echo-echocardiography' | 'rehab-medik' | 'konsul-terapi' | 'monitoring-observasi';
+type OutpatientExaminationSectionTabValue = 'examinations' | 'asmed-ralan' | 'echo-echocardiography' | 'rehab-medik' | 'konsul-terapi' | 'monitoring-observasi' | 'gerd';
 type KonsulTerapiHistoryItem = {
   tgl_perawatan: string;
   jam_rawat: string;
@@ -440,6 +440,21 @@ type ObservasiHistoryItem = {
   petugas_nama?: string | null;
   created_at: string | null;
   updated_at: string | null;
+};
+type GerdQuestionKey = 'heartburn' | 'regurgitasi' | 'nyeri_ulu_hati' | 'mual' | 'sulit_tidur' | 'obat_tambahan';
+type GerdFormState = Record<GerdQuestionKey, number | null>;
+type GerdData = {
+  no_rawat: string;
+  heartburn: number;
+  regurgitasi: number;
+  nyeri_ulu_hati: number;
+  mual: number;
+  sulit_tidur: number;
+  obat_tambahan: number;
+  hasil: number;
+  petugas: string | null;
+  petugas_nama?: string | null;
+  created_at: string | null;
 };
 type InpatientExaminationSectionTabValue = 'examinations' | 'asmed-ralan' | 'balance-cairan' | 'sbar' | 'ventilator' | 'ekstrapiramidal' | 'echo-echocardiography' | 'rehab-medik';
 type VisitDetailSectionFilterValue = 'all' | 'triase' | 'catatan' | 'pemeriksaan' | 'diagnosa' | 'tindakan' | 'resep' | 'laboratorium' | 'radiologi' | 'pemeriksaan-jantung';
@@ -1185,6 +1200,49 @@ const observasiChartSeries = [
 ] as const;
 
 type ObservasiChartSeriesKey = typeof observasiChartSeries[number]['key'];
+
+const gerdQuestions: { key: GerdQuestionKey; label: string }[] = [
+  {
+    key: 'heartburn',
+    label: 'Seberapa sering Anda mengalami perasaan terbakar di bagian belakang tulang dada Anda (heartburn)?'
+  },
+  {
+    key: 'regurgitasi',
+    label: 'Seberapa sering Anda mengalami naiknya isi lambung ke arah tenggorokan/mulut Anda (regurgitasi)?'
+  },
+  {
+    key: 'nyeri_ulu_hati',
+    label: 'Seberapa sering Anda mengalami nyeri ulu hati?'
+  },
+  {
+    key: 'mual',
+    label: 'Seberapa sering Anda mengalami mual?'
+  },
+  {
+    key: 'sulit_tidur',
+    label: 'Seberapa sering Anda mengalami kesulitan tidur malam oleh karena rasa terbakar di dada (heartburn) dan/atau naiknya isi perut?'
+  },
+  {
+    key: 'obat_tambahan',
+    label: 'Seberapa sering Anda minum obat tambahan untuk rasa terbakar di dada (heartburn) dan/atau naiknya isi perut (regurgitasi), selain yang diberikan oleh dokter Anda? (seperti obat maag yang dijual bebas)'
+  }
+];
+
+const gerdOptions: { label: string; value: number }[] = [
+  { label: '0 hari', value: 0 },
+  { label: '1 hari', value: 1 },
+  { label: '2-3 hari', value: 2 },
+  { label: '4-7 hari', value: 3 }
+];
+
+const createEmptyGerdForm = (): GerdFormState => ({
+  heartburn: null,
+  regurgitasi: null,
+  nyeri_ulu_hati: null,
+  mual: null,
+  sulit_tidur: null,
+  obat_tambahan: null
+});
 
 const balanceCairanChartSeries = [
   { key: 'minum', title: 'Minum', color: '#38bdf8', unit: 'ml' },
@@ -2063,6 +2121,10 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
   const [deletingKonsulTerapiKey, setDeletingKonsulTerapiKey] = useState('');
   const [observasiHistory, setObservasiHistory] = useState<ObservasiHistoryItem[]>([]);
   const [isLoadingObservasiHistory, setIsLoadingObservasiHistory] = useState(false);
+  const [gerdData, setGerdData] = useState<GerdData | null>(null);
+  const [gerdForm, setGerdForm] = useState<GerdFormState>(() => createEmptyGerdForm());
+  const [isLoadingGerd, setIsLoadingGerd] = useState(false);
+  const [isSavingGerd, setIsSavingGerd] = useState(false);
   const effectiveLabFormNoRawat = useMemo(
     () => String(labFormNoRawat || formattedNoRawat || '').trim(),
     [formattedNoRawat, labFormNoRawat]
@@ -4058,6 +4120,242 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
       </div>
     );
   };
+  const fetchGerd = async () => {
+    if (!formattedNoRawat) {
+      setGerdData(null);
+      setGerdForm(createEmptyGerdForm());
+      return;
+    }
+
+    try {
+      setIsLoadingGerd(true);
+
+      const response = await fetch(
+        `${API_URLS.GERD}?no_rawat=${encodeURIComponent(formattedNoRawat)}`
+      );
+
+      const responseJson = await response.json().catch(() => null);
+
+      if (!response.ok || !responseJson?.success) {
+        throw new Error(responseJson?.error || `HTTP error! status: ${response.status}`);
+      }
+
+      const data = (responseJson?.data || null) as GerdData | null;
+      setGerdData(data);
+
+      if (data) {
+        setGerdForm({
+          heartburn: data.heartburn ?? null,
+          regurgitasi: data.regurgitasi ?? null,
+          nyeri_ulu_hati: data.nyeri_ulu_hati ?? null,
+          mual: data.mual ?? null,
+          sulit_tidur: data.sulit_tidur ?? null,
+          obat_tambahan: data.obat_tambahan ?? null
+        });
+      } else {
+        setGerdForm(createEmptyGerdForm());
+      }
+    } catch (error) {
+      console.error('Error fetching gerd:', error);
+      setGerdData(null);
+      setGerdForm(createEmptyGerdForm());
+      toast({
+        title: 'Gagal memuat form GERD',
+        description: error instanceof Error ? error.message : 'Gagal memuat form GERD',
+        variant: 'destructive'
+      });
+    } finally {
+      setIsLoadingGerd(false);
+    }
+  };
+
+  const handleSaveGerd = async () => {
+    if (!formattedNoRawat) {
+      return;
+    }
+
+    const isComplete = gerdQuestions.every((question) => gerdForm[question.key] !== null);
+
+    if (!isComplete) {
+      toast({
+        title: 'Form belum lengkap',
+        description: 'Mohon jawab semua 6 pertanyaan GERD-Q.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (!currentUsername) {
+      toast({
+        title: 'Tidak dapat menyimpan',
+        description: 'Sesi pengguna tidak diketahui.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    try {
+      setIsSavingGerd(true);
+
+      const response = await fetch(API_URLS.GERD, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          no_rawat: formattedNoRawat,
+          petugas: currentUsername,
+          heartburn: gerdForm.heartburn,
+          regurgitasi: gerdForm.regurgitasi,
+          nyeri_ulu_hati: gerdForm.nyeri_ulu_hati,
+          mual: gerdForm.mual,
+          sulit_tidur: gerdForm.sulit_tidur,
+          obat_tambahan: gerdForm.obat_tambahan
+        })
+      });
+
+      const responseJson = await response.json().catch(() => null);
+
+      if (!response.ok || !responseJson?.success) {
+        throw new Error(responseJson?.error || `HTTP error! status: ${response.status}`);
+      }
+
+      toast({
+        title: 'Berhasil',
+        description: 'Form GERD-Q berhasil disimpan.'
+      });
+
+      await fetchGerd();
+    } catch (error) {
+      console.error('Error saving gerd:', error);
+      toast({
+        title: 'Gagal menyimpan form GERD',
+        description: error instanceof Error ? error.message : 'Gagal menyimpan form GERD',
+        variant: 'destructive'
+      });
+    } finally {
+      setIsSavingGerd(false);
+    }
+  };
+
+  const renderGerdSection = () => {
+    if (!formattedNoRawat) {
+      return (
+        <div className="border border-dashed rounded-lg p-6 text-sm text-muted-foreground bg-muted/20">
+          Pilih kunjungan pasien IGD terlebih dahulu untuk mengisi form GERD-Q.
+        </div>
+      );
+    }
+
+    const totalScore = gerdQuestions.reduce((total, question) => total + (gerdForm[question.key] ?? 0), 0);
+    const isComplete = gerdQuestions.every((question) => gerdForm[question.key] !== null);
+    const isGerdPositive = totalScore >= 8;
+
+    return (
+      <div className="space-y-4">
+        <div className="border rounded-lg p-4 bg-card space-y-4">
+          <div className="space-y-1">
+            <h4 className="font-medium">Tabel 1. GERD-Q</h4>
+            <p className="text-xs text-muted-foreground">
+              Cobalah mengingat apa yang Anda rasakan dalam 7 hari terakhir. Berikan tanda centang pada satu pilihan untuk setiap pertanyaan, lalu jumlahkan poin GERD-Q.
+            </p>
+          </div>
+
+          {isLoadingGerd ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Memuat form GERD-Q...
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-muted/40">
+                      <th rowSpan={2} className="w-12 border p-2 text-center align-middle font-semibold">No.</th>
+                      <th rowSpan={2} className="min-w-[320px] border p-2 text-left align-middle font-semibold">Pertanyaan</th>
+                      <th colSpan={gerdOptions.length} className="border p-2 text-center font-semibold">Frekuensi skor (poin) untuk gejala</th>
+                    </tr>
+                    <tr className="bg-muted/40">
+                      {gerdOptions.map((option) => (
+                        <th key={option.value} className="whitespace-nowrap border p-2 text-center font-semibold">{option.label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gerdQuestions.map((question, index) => (
+                      <tr key={question.key} className="hover:bg-muted/20">
+                        <td className="border p-2 text-center align-middle">{index + 1}</td>
+                        <td className="border p-2 align-middle">{question.label}</td>
+                        {gerdOptions.map((option) => (
+                          <td key={option.value} className="border p-2 text-center align-middle">
+                            <input
+                              type="radio"
+                              name={`gerd-${question.key}`}
+                              className="h-4 w-4 cursor-pointer accent-primary"
+                              checked={gerdForm[question.key] === option.value}
+                              onChange={() => setGerdForm((previous) => ({ ...previous, [question.key]: option.value }))}
+                              aria-label={`${question.label} - ${option.label}`}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                    <tr className="bg-muted/40 font-semibold">
+                      <td colSpan={2} className="border p-2 text-center">Hasil</td>
+                      <td colSpan={gerdOptions.length} className="border p-2 text-center">Total Skor: {totalScore} poin</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div
+                className={cn(
+                  'rounded-lg border p-3 text-sm',
+                  isGerdPositive
+                    ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300'
+                )}
+              >
+                <p className="font-medium">
+                  {isGerdPositive ? 'Kemungkinan Anda menderita GERD.' : 'Kemungkinan Anda tidak menderita GERD.'}
+                </p>
+                <p className="text-xs">
+                  Skor ≤7: kemungkinan tidak menderita GERD. Skor 8–18: kemungkinan menderita GERD.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="text-xs text-muted-foreground">
+                  {gerdData ? (
+                    <>
+                      Terakhir diisi{gerdData.created_at ? ` ${formatUIDateTime(gerdData.created_at)}` : ''} oleh {gerdData.petugas_nama || gerdData.petugas || '-'}
+                    </>
+                  ) : (
+                    'Belum ada data GERD-Q pada kunjungan ini.'
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  onClick={handleSaveGerd}
+                  disabled={isSavingGerd || !isComplete || !currentUsername}
+                  className="gap-2"
+                >
+                  {isSavingGerd ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  {gerdData ? 'Perbarui Form GERD' : 'Simpan Form GERD'}
+                </Button>
+              </div>
+
+              {!isComplete && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">Lengkapi semua 6 pertanyaan sebelum menyimpan.</p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderExaminationRoleFilter = () => (
     <div className="rounded-lg border bg-muted/20 p-3">
       <div className="mb-2">
@@ -9293,6 +9591,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     if (!isIgdVisit && outpatientExaminationSectionTab === 'monitoring-observasi') {
       setOutpatientExaminationSectionTab('examinations');
     }
+    if (!isIgdVisit && outpatientExaminationSectionTab === 'gerd') {
+      setOutpatientExaminationSectionTab('examinations');
+    }
   }, [echoCardiographyAccess, inpatientExaminationSectionTab, outpatientExaminationSectionTab, isIgdVisit]);
 
   useEffect(() => {
@@ -9312,6 +9613,17 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     }
 
     void fetchObservasiHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formattedNoRawat, isIgdVisit]);
+
+  useEffect(() => {
+    if (!isIgdVisit) {
+      setGerdData(null);
+      setGerdForm(createEmptyGerdForm());
+      return;
+    }
+
+    void fetchGerd();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formattedNoRawat, isIgdVisit]);
 
@@ -14050,6 +14362,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                           {isIgdVisit && (
                             <TabsTrigger value="monitoring-observasi">Monitoring Observasi</TabsTrigger>
                           )}
+                          {isIgdVisit && (
+                            <TabsTrigger value="gerd">Form GERD</TabsTrigger>
+                          )}
                           {echoCardiographyAccess && (
                             <TabsTrigger value="echo-echocardiography">Pemeriksaan Jantung</TabsTrigger>
                           )}
@@ -14076,6 +14391,12 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                         {isIgdVisit && (
                           <TabsContent value="monitoring-observasi" className="space-y-4">
                             {renderObservasiSection()}
+                          </TabsContent>
+                        )}
+
+                        {isIgdVisit && (
+                          <TabsContent value="gerd" className="space-y-4">
+                            {renderGerdSection()}
                           </TabsContent>
                         )}
 

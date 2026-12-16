@@ -482,6 +482,45 @@ app.delete('/api/observasi/:id', async (req, res) => {
   }
 });
 
+// Form GERD-Q (khusus IGD) - simpan/ubah data ke mlite_gerd
+app.post('/api/gerd', async (req, res) => {
+  try {
+    const result = await SaveExaminationService.saveGerd(req.body || {});
+    await auditCrudSuccess(req, 'gerd', 'upsert', result);
+    res.json(result);
+  } catch (error) {
+    await auditCrudFailure(req, 'gerd', 'upsert', error);
+    console.error('Save gerd error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Form GERD-Q (khusus IGD) - ambil data terbaru dari mlite_gerd
+app.get('/api/gerd', async (req, res) => {
+  try {
+    const { no_rawat: noRawat } = req.query;
+
+    if (!noRawat) {
+      return res.status(400).json({
+        success: false,
+        error: 'no_rawat is required'
+      });
+    }
+
+    const result = await SaveExaminationService.getGerd(noRawat);
+    res.json(result);
+  } catch (error) {
+    console.error('Get gerd error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 app.get('/api/triase-igd/master', async (_req, res) => {
   try {
     const result = await TriageIgdService.getMasterOptions();
