@@ -1005,9 +1005,9 @@ const DokterDPJPCell = ({ dokterDpjp, caraBayar }: { dokterDpjp: string; caraBay
   );
 };
 
-type RawatInapViewMode = 'utama' | 'raber' | 'rawat-gabung';
+type RawatInapViewMode = 'utama' | 'raber' | 'konsul' | 'rawat-gabung';
 type RawatInapStatusTab = 'belum-pulang' | 'sudah-pulang' | 'sudah-resume' | 'belum-resume' | 'belum-diajukan-klaim';
-type RawatInapListTab = 'rawat-inap' | 'rawat-bersama' | 'rawat-gabung';
+type RawatInapListTab = 'rawat-inap' | 'rawat-bersama' | 'rawat-konsul' | 'rawat-gabung';
 
 interface RawatInapTabsProps {
   viewMode?: RawatInapViewMode;
@@ -1020,9 +1020,11 @@ const RawatInapTabs = ({ viewMode = 'utama' }: RawatInapTabsProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const baseListTab: RawatInapListTab = viewMode === 'raber'
     ? 'rawat-bersama'
-    : viewMode === 'rawat-gabung'
-      ? 'rawat-gabung'
-      : 'rawat-inap';
+    : viewMode === 'konsul'
+      ? 'rawat-konsul'
+      : viewMode === 'rawat-gabung'
+        ? 'rawat-gabung'
+        : 'rawat-inap';
   const normalizeRawatInapStatusTab = (value: string | null): RawatInapStatusTab => {
     const normalized = String(value || '').trim();
     if (normalized === 'belum-diajukan-klaim') return 'belum-diajukan-klaim';
@@ -1088,7 +1090,7 @@ const RawatInapTabs = ({ viewMode = 'utama' }: RawatInapTabsProps) => {
   const [itemsPerPage, setItemsPerPage] = useState(parsePositiveInt(searchParams.get('itemsPerPage'), 10));
   const [tabCounts, setTabCounts] = useState(emptyTabCounts);
   const debouncedSearchQuery = useDebouncedValue(searchQuery.trim(), 300);
-  const effectiveResumeJenisDpjp = viewMode === 'raber' ? 'raber' : 'utama';
+  const effectiveResumeJenisDpjp = viewMode === 'raber' || viewMode === 'konsul' ? 'raber' : 'utama';
 
   useEffect(() => {
     if (!rawatInapTabOptions.includes(activeTab)) {
@@ -1243,7 +1245,7 @@ const RawatInapTabs = ({ viewMode = 'utama' }: RawatInapTabsProps) => {
     }
   ];
   const getInapColumns = (tab: RawatInapStatusTab) => {
-    let baseColumns = baseListTab === 'rawat-bersama' ? rawatBersamaColumns : rawatInapColumns;
+    let baseColumns = baseListTab === 'rawat-bersama' || baseListTab === 'rawat-konsul' ? rawatBersamaColumns : rawatInapColumns;
 
     if (tab === 'belum-pulang') {
       baseColumns = baseColumns.filter((column) => column.accessor !== 'tgl_keluar');
@@ -1595,6 +1597,8 @@ const RawatInapTabs = ({ viewMode = 'utama' }: RawatInapTabsProps) => {
         return 'Data Pasien Rawat Inap Rawat Utama';
       case 'rawat-bersama':
         return 'Data Pasien Rawat Inap Rawat Bersama';
+      case 'rawat-konsul':
+        return 'Data Pasien Rawat Inap Rawat Konsul';
       case 'rawat-gabung':
         return 'Data Pasien Rawat Gabung';
       default:
@@ -2995,6 +2999,10 @@ const Patients = () => {
     title = "Rawat Jaga";
     description = "Pasien rawat inap dan rawat gabung yang ditangani sebagai Dokter Jaga.";
     tabs = <RawatJagaTabs />;
+  } else if (path.includes('/konsul')) {
+    title = "Rawat Konsul";
+    description = "Pasien rawat inap yang ditangani sebagai dokter konsulen (DPJP Konsul).";
+    tabs = <RawatInapTabs key="rawat-inap-konsul" viewMode="konsul" />;
   } else if (path.includes('rawat-inap')) {
     title = "Rawat Inap";
     description = "Pasien yang mendapatkan perawatan medis yang intensif, meliputi observasi, diagnosis, pengobatan, keperawatan, dan rehabilitasi. ";

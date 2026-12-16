@@ -563,6 +563,121 @@ class SaveExaminationService {
       connection.release();
     }
   }
+
+  /**
+   * Simpan/ubah Form GERD-Q ke tabel mlite_gerd.
+   * 6 pertanyaan dengan skor 0-3, hasil = jumlah skor.
+   */
+  static async saveGerd(payload = {}) {
+    const noRawat = String(payload.no_rawat || '').trim();
+    const petugas = String(payload.petugas || '').trim();
+
+    if (!noRawat) {
+      throw new Error('Missing required field: no_rawat');
+    }
+
+    if (!petugas) {
+      throw new Error('Missing required field: petugas');
+    }
+
+    const fields = ['heartburn', 'regurgitasi', 'nyeri_ulu_hati', 'mual', 'sulit_tidur', 'obat_tambahan'];
+    const scores = fields.map((field) => {
+      const value = Number(payload[field]);
+
+      if (!Number.isFinite(value) || value < 0 || value > 3) {
+        throw new Error(`Nilai tidak valid untuk ${field}`);
+      }
+
+      return Math.trunc(value);
+    });
+
+    const hasil = scores.reduce((total, value) => total + value, 0);
+
+    const connection = await pool.getConnection();
+
+    try {
+      const [existing] = await connection.execute(
+        'SELECT no_rawat FROM mlite_gerd WHERE no_rawat = ? LIMIT 1',
+        [noRawat]
+      );
+
+      if (existing.length > 0) {
+        const updateQuery = `
+          UPDATE mlite_gerd SET
+            heartburn = ?, regurgitasi = ?, nyeri_ulu_hati = ?, mual = ?, sulit_tidur = ?, obat_tambahan = ?,
+            hasil = ?, petugas = ?
+          WHERE no_rawat = ?
+        `;
+
+        await connection.execute(updateQuery, [...scores, hasil, petugas, noRawat]);
+      } else {
+        const insertQuery = `
+          INSERT INTO mlite_gerd (
+            no_rawat, heartburn, regurgitasi, nyeri_ulu_hati, mual, sulit_tidur, obat_tambahan, hasil, created_at, petugas
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
+        `;
+
+        await connection.execute(insertQuery, [noRawat, ...scores, hasil, petugas]);
+      }
+
+      return {
+        success: true,
+        message: 'Form GERD berhasil disimpan',
+        table: 'mlite_gerd',
+        data: {
+          no_rawat: noRawat,
+          hasil
+        }
+      };
+    } catch (error) {
+      console.error('Error saving gerd:', error);
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  /**
+   * Ambil Form GERD-Q terbaru untuk satu kunjungan dari tabel mlite_gerd.
+   */
+  static async getGerd(noRawat) {
+    const normalizedNoRawat = String(noRawat || '').trim();
+
+    if (!normalizedNoRawat) {
+      throw new Error('Missing required field: no_rawat');
+    }
+
+    const connection = await pool.getConnection();
+
+    try {
+      const query = `
+        SELECT
+          g.no_rawat,
+          g.heartburn, g.regurgitasi, g.nyeri_ulu_hati, g.mual, g.sulit_tidur, g.obat_tambahan,
+          g.hasil,
+          g.petugas,
+          COALESCE(NULLIF(mu.fullname, ''), g.petugas) AS petugas_nama,
+          g.created_at
+        FROM mlite_gerd g
+        LEFT JOIN mlite_users mu ON mu.username = g.petugas
+        WHERE g.no_rawat = ?
+        ORDER BY g.created_at DESC
+        LIMIT 1
+      `;
+
+      const [rows] = await connection.execute(query, [normalizedNoRawat]);
+
+      return {
+        success: true,
+        data: rows[0] || null
+      };
+    } catch (error) {
+      console.error('Error getting gerd:', error);
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
 }
 
 export default SaveExaminationService;

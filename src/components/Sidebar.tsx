@@ -115,6 +115,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const rawatInapSubmenuItems: SubmenuItem[] = [
     { name: 'Rawat Utama', path: '/pasien/rawat-inap/utama' },
     { name: 'Rawat Bersama', path: '/pasien/rawat-inap/raber' },
+    { name: 'Rawat Konsul', path: '/pasien/rawat-inap/konsul' },
     { name: 'Rawat Gabung', path: '/pasien/rawat-gabung' },
     { name: 'Rawat Jaga', path: '/pasien/rawat-jaga' }
   ];

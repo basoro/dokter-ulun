@@ -248,6 +248,7 @@ const AppContent = () => {
             <Route path="/pasien/rawat-inap" element={<Patients />} />
             <Route path="/pasien/rawat-inap/utama" element={<Patients />} />
             <Route path="/pasien/rawat-inap/raber" element={<Patients />} />
+            <Route path="/pasien/rawat-inap/konsul" element={<Patients />} />
             <Route path="/pasien/rawat-gabung" element={<Patients />} />
             <Route path="/pasien/rawat-jaga" element={<Patients />} />
             <Route path="/pasien/hemodialisa" element={<Patients />} />
