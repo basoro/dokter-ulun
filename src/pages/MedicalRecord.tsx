@@ -5307,8 +5307,8 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
       </div>
     );
   };
-  const renderEchoCardiographySection = () => {
-    if (echoCardiographyAccessLoading) {
+  const renderEchoCardiographySection = (readOnly = false) => {
+    if (!readOnly && echoCardiographyAccessLoading) {
       return (
         <div className="border border-dashed rounded-lg p-6 text-sm text-muted-foreground bg-muted/20">
           Memuat akses Pemeriksaan Jantung...
@@ -5316,7 +5316,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
       );
     }
 
-    if (!echoCardiographyAccess) {
+    if (!readOnly && !echoCardiographyAccess) {
       return (
         <div className="border border-dashed rounded-lg p-6 text-sm text-muted-foreground bg-muted/20">
           Anda tidak memiliki akses ke Pemeriksaan Jantung.
@@ -5334,6 +5334,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
 
     return (
       <div className="space-y-4">
+        {!readOnly && (
         <div className="border rounded-lg p-4 bg-muted/30 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -5470,6 +5471,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         <div className="border rounded-lg">
           <div className="border-b p-4">
@@ -5489,7 +5491,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                     <th className="px-3 py-2 font-medium">Hasil</th>
                     <th className="px-3 py-2 font-medium">Kesan</th>
                     <th className="px-3 py-2 font-medium">Saran</th>
-                    <th className="px-3 py-2 font-medium">Aksi</th>
+                    {!readOnly && <th className="px-3 py-2 font-medium">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -5504,6 +5506,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                         <td className="px-3 py-2 whitespace-pre-line min-w-[240px]">{entry.hasil || '-'}</td>
                         <td className="px-3 py-2 whitespace-pre-line min-w-[180px]">{entry.kesan || '-'}</td>
                         <td className="px-3 py-2 whitespace-pre-line min-w-[180px]">{entry.saran || '-'}</td>
+                        {!readOnly && (
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
                             <Button
@@ -5534,6 +5537,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                             </Button>
                           </div>
                         </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -9582,7 +9586,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     if (!echoCardiographyAccess && inpatientExaminationSectionTab === 'echo-echocardiography') {
       setInpatientExaminationSectionTab('examinations');
     }
-    if (!echoCardiographyAccess && outpatientExaminationSectionTab === 'echo-echocardiography') {
+    if (!isIgdVisit && !echoCardiographyAccess && outpatientExaminationSectionTab === 'echo-echocardiography') {
       setOutpatientExaminationSectionTab('examinations');
     }
     if (!isIgdVisit && outpatientExaminationSectionTab === 'konsul-terapi') {
@@ -9689,7 +9693,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
   }, [fetchSbarEntries, formattedNoRawat, inpatientExaminationSectionTab]);
 
   useEffect(() => {
-    if (formattedNoRawat && echoCardiographyAccess) {
+    if (formattedNoRawat && (echoCardiographyAccess || isIgdVisit)) {
       void fetchEchoCardiography();
       return;
     }
@@ -9697,7 +9701,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     setEchoCardiographyEntries([]);
     setSelectedEchoCardiographyKey(null);
     setEchoCardiographyForm(getDefaultEchoCardiographyForm());
-  }, [echoCardiographyAccess, fetchEchoCardiography, formattedNoRawat]);
+  }, [echoCardiographyAccess, fetchEchoCardiography, formattedNoRawat, isIgdVisit]);
 
   useEffect(() => {
     if (!formattedNoRawat) {
@@ -14365,7 +14369,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                           {isIgdVisit && (
                             <TabsTrigger value="gerd">Form GERD</TabsTrigger>
                           )}
-                          {echoCardiographyAccess && (
+                          {(isIgdVisit || echoCardiographyAccess) && (
                             <TabsTrigger value="echo-echocardiography">Pemeriksaan Jantung</TabsTrigger>
                           )}
                           {rehabMedikAccess && (
@@ -14400,9 +14404,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                           </TabsContent>
                         )}
 
-                        {echoCardiographyAccess && (
+                        {(isIgdVisit || echoCardiographyAccess) && (
                           <TabsContent value="echo-echocardiography" className="space-y-4">
-                            {renderEchoCardiographySection()}
+                            {renderEchoCardiographySection(isIgdVisit)}
                           </TabsContent>
                         )}
 
