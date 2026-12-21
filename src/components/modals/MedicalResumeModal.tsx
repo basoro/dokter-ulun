@@ -1995,7 +1995,12 @@ export const MedicalResumeModal: React.FC<MedicalResumeModalProps> = ({
                     <>
                       <div className="md:col-span-2">
                         <Label htmlFor="alasan">Alasan Masuk</Label>
-                        <Input id="alasan" value={formData.alasan} onChange={(e) => updateField('alasan', e.target.value)} />
+                        <Textarea
+                          id="alasan"
+                          rows={5}
+                          value={formData.alasan}
+                          onChange={(e) => updateField('alasan', e.target.value)}
+                        />
                       </div>
                       <div className="md:col-span-2">
                         <Label htmlFor="diagnosa_awal">Diagnosa Masuk</Label>
