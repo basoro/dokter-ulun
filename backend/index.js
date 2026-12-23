@@ -14,6 +14,7 @@ import { BookingOperasiService } from './services/bookingOperasiService.js';
 import { BookingRegistrasiService } from './services/bookingRegistrasiService.js';
 import RawatJalanPatientsService from './services/rawatJalanPatientsService.js';
 import RawatInapDataService from './services/rawatInapDataService.js';
+import RawatInapCostService from './services/rawatInapCostService.js';
 import HemodialisaDataService from './services/hemodialisaDataService.js';
 import GetMedicalRecordService from './services/getMedicalRecordService.js';
 import DigitalFilesService from './services/digitalFilesService.js';
@@ -514,6 +515,29 @@ app.get('/api/gerd', async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error('Get gerd error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Perkiraan biaya rawat inap realtime (khusus rawat inap)
+app.get('/api/rawat-inap-cost', async (req, res) => {
+  try {
+    const { no_rawat: noRawat } = req.query;
+
+    if (!noRawat) {
+      return res.status(400).json({
+        success: false,
+        error: 'no_rawat is required'
+      });
+    }
+
+    const result = await RawatInapCostService.getEstimate(noRawat);
+    res.json(result);
+  } catch (error) {
+    console.error('Get rawat inap cost error:', error);
     res.status(500).json({
       success: false,
       error: error.message

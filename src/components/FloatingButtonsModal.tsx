@@ -9,6 +9,7 @@ import {
   ArrowRight, 
   Scissors,
   Plus,
+  Wallet,
   X,
   ChevronUp
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import { DigitalFilesModal } from './modals/DigitalFilesModal';
 import { MedicalResumeModal } from './modals/MedicalResumeModal';
 import { InternalReferralModal } from './modals/InternalReferralModal';
 import { OperationReportModal } from './modals/OperationReportModal';
+import { RawatInapCostModal } from './modals/RawatInapCostModal';
 
 interface FloatingButtonsModalProps {
   noRawat: string;
@@ -77,7 +79,17 @@ export const FloatingButtonsModal: React.FC<FloatingButtonsModalProps> = ({
       label: 'Laporan Operasi',
       icon: Scissors,
       color: 'bg-red-500 hover:bg-red-600'
-    }
+    },
+    ...(defaultStatusRawat === 'Ranap'
+      ? [
+          {
+            id: 'cost',
+            label: 'Biaya',
+            icon: Wallet,
+            color: 'bg-emerald-500 hover:bg-emerald-600'
+          }
+        ]
+      : [])
   ];
 
   const closeModal = () => setActiveModal(null);
@@ -350,6 +362,11 @@ export const FloatingButtonsModal: React.FC<FloatingButtonsModalProps> = ({
         onClose={closeModal}
         noRawat={noRawat}
         noRkmMedis={noRkmMedis}
+      />
+      <RawatInapCostModal
+        isOpen={activeModal === 'cost'}
+        onClose={closeModal}
+        noRawat={noRawat}
       />
     </>
   );
