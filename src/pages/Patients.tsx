@@ -1233,19 +1233,20 @@ const RawatInapTabs = ({ viewMode = 'utama' }: RawatInapTabsProps) => {
       render: (row: any) => <span className="text-sm">{row.lama ? `${row.lama} hari` : '-'}</span>
     }
   ];
-  const rawatBersamaColumns = [
-    ...rawatInapColumns,
-    {
-      accessor: 'rawat_bersama_resume_status',
-      header: 'Status Resume',
-      render: (row: any) => {
-        const badge = getRawatBersamaResumeBadge(row.rawat_bersama_resume_status);
-        return <StatusPill label={badge.label} tone={badge.tone} />;
-      }
+  const rawatBersamaResumeColumn = {
+    accessor: 'rawat_bersama_resume_status',
+    header: 'Status Resume',
+    render: (row: any) => {
+      const badge = getRawatBersamaResumeBadge(row.rawat_bersama_resume_status);
+      return <StatusPill label={badge.label} tone={badge.tone} />;
     }
-  ];
+  };
+  const shouldShowResumeStatusColumn =
+    baseListTab === 'rawat-inap' || baseListTab === 'rawat-bersama' || baseListTab === 'rawat-konsul';
   const getInapColumns = (tab: RawatInapStatusTab) => {
-    let baseColumns = baseListTab === 'rawat-bersama' || baseListTab === 'rawat-konsul' ? rawatBersamaColumns : rawatInapColumns;
+    let baseColumns = shouldShowResumeStatusColumn
+      ? [...rawatInapColumns, rawatBersamaResumeColumn]
+      : rawatInapColumns;
 
     if (tab === 'belum-pulang') {
       baseColumns = baseColumns.filter((column) => column.accessor !== 'tgl_keluar');

@@ -633,7 +633,9 @@ class RawatInapDataService {
   }
 
   static getRawatBersamaResumeSelect(normalizedTab = 'rawat-inap', accessibleDoctorCodes = []) {
-    if ((normalizedTab !== 'rawat-bersama' && normalizedTab !== 'rawat-konsul') || !accessibleDoctorCodes.length) {
+    const resumeStatusTabs = ['rawat-inap', 'rawat-bersama', 'rawat-konsul'];
+
+    if (!resumeStatusTabs.includes(normalizedTab) || !accessibleDoctorCodes.length) {
       return {
         selectClause: `NULL AS rawat_bersama_resume_status`,
         params: []
