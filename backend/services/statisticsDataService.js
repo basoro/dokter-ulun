@@ -389,16 +389,16 @@ class StatisticsDataService {
 
     const sql = `
       SELECT
-        MONTH(ki.tgl_masuk) as month_number,
-        MONTHNAME(ki.tgl_masuk) as month_name,
+        MONTH(ki.tgl_keluar) as month_number,
+        MONTHNAME(ki.tgl_keluar) as month_name,
         COUNT(DISTINCT ki.no_rawat) as total
       FROM kamar_inap ki
       INNER JOIN dpjp_ranap dr ON ki.no_rawat = dr.no_rawat
       WHERE dr.kd_dokter = ?
-        AND YEAR(ki.tgl_masuk) = ?
+        AND YEAR(ki.tgl_keluar) = ?
         AND ki.stts_pulang != 'Pindah Kamar'
-      GROUP BY MONTH(ki.tgl_masuk), MONTHNAME(ki.tgl_masuk)
-      ORDER BY MONTH(ki.tgl_masuk)
+      GROUP BY MONTH(ki.tgl_keluar), MONTHNAME(ki.tgl_keluar)
+      ORDER BY MONTH(ki.tgl_keluar)
     `;
 
     const [rows] = await pool.execute(sql, [normalizedUsername, normalizedYear]);
