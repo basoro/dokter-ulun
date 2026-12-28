@@ -469,6 +469,21 @@ class RadiologyDataService {
     };
   }
 
+  async getUsgStudies(no_rkm_medis) {
+    const normalizedNoRm = String(no_rkm_medis || '').trim();
+    const studies = normalizedNoRm
+      ? await GetMedicalRecordService.fetchUsgStudiesForPatient(normalizedNoRm)
+      : [];
+
+    return {
+      success: true,
+      data: {
+        no_rkm_medis: normalizedNoRm,
+        studies
+      }
+    };
+  }
+
   async saveRadiologyReport(no_rawat, judul = '', hasil = '', kesan = '', saran = '', reportDate, reportTime, isUpdate = false) {
     const connection = await this.getConnection();
     try {

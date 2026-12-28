@@ -1305,6 +1305,157 @@ class GetMedicalRecordService {
     }
   }
 
+  static formatStudyTime(timeValue) {
+    const digits = String(timeValue || '').replace(/[^0-9]/g, '');
+    if (digits.length < 4) {
+      return '';
+    }
+
+    return `${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
+  }
+
+  static getStudyDicomModalities(study) {
+    const rawValue = study?.modalities_in_study ?? study?.modalitiesInStudy ?? study?.modality ?? '';
+    if (Array.isArray(rawValue)) {
+      return rawValue.map((item) => String(item || '').trim().toUpperCase()).filter(Boolean);
+    }
+
+    return String(rawValue || '')
+      .split(/[\\/,; ]+/)
+      .map((item) => item.trim().toUpperCase())
+      .filter(Boolean);
+  }
+
+  static async isUsgPacsStudy(study) {
+    const modalities = this.getStudyDicomModalities(study);
+    if (modalities.length) {
+      return modalities.includes('US');
+    }
+
+    const studyInstanceUid = String(study?.study_instance_uid || '').trim();
+    if (!studyInstanceUid) {
+      return false;
+    }
+
+    try {
+      const series = await PacsClientService.listStudySeries(studyInstanceUid);
+      return series.some((item) => String(item?.modality || '').trim().toUpperCase() === 'US');
+    } catch (error) {
+      console.error(`[usg] gagal memeriksa modality studi ${studyInstanceUid}:`, error?.message || error);
+      return false;
+    }
+  }
+
+  /**
+   * Daftar studi USG (modality US) pasien langsung dari PACS.
+   *
+   * US tidak memakai permintaan_radiologi/permintaan_pemeriksaan_radiologi:
+   * studi hanya dipetakan ke kunjungan lewat reg_periksa.tgl_registrasi
+   * (= StudyDate PACS) dan no_rkm_medis (= PatientID PACS).
+   */
+  static async fetchUsgStudiesForPatient(noRkmMedis) {
+    const patientId = String(noRkmMedis || '').trim();
+    if (!patientId || !PacsClientService.isEnabled()) {
+      return [];
+    }
+
+    const [registrationRows] = await db.execute(
+      `
+        SELECT no_rawat, status_lanjut, DATE_FORMAT(tgl_registrasi, '%Y-%m-%d') AS tgl_registrasi
+        FROM reg_periksa
+        WHERE no_rkm_medis = ?
+        ORDER BY tgl_registrasi DESC, no_rawat DESC
+      `,
+      [patientId]
+    );
+
+    const noRawatByDate = new Map();
+    for (const row of Array.isArray(registrationRows) ? registrationRows : []) {
+      const studyDate = this.formatDateOnly(row?.tgl_registrasi);
+      const noRawat = String(row?.no_rawat || '').trim();
+      if (!studyDate || !noRawat || noRawatByDate.has(studyDate)) {
+        continue;
+      }
+      noRawatByDate.set(studyDate, {
+        noRawat,
+        statusLanjut: String(row?.status_lanjut || '').trim()
+      });
+    }
+
+    if (!noRawatByDate.size) {
+      return [];
+    }
+
+    let studies = [];
+    try {
+      const studyLimit = this.getPositiveIntegerEnvValue('PACS_USG_STUDY_LIMIT', 200);
+      studies = await PacsClientService.findStudiesByPatientId(patientId, studyLimit);
+    } catch (error) {
+      console.error(`[usg] gagal memuat daftar studi PACS pasien ${patientId}:`, error?.message || error);
+      return [];
+    }
+
+    const matchedStudies = [];
+    for (const study of Array.isArray(studies) ? studies : []) {
+      const studyDate = this.normalizePacsDate(study?.study_date || '');
+      const registration = studyDate ? noRawatByDate.get(studyDate) : null;
+      if (!registration?.noRawat) {
+        continue;
+      }
+      matchedStudies.push({ study, studyDate, noRawat: registration.noRawat, statusLanjut: registration.statusLanjut });
+    }
+
+    const results = await Promise.all(
+      matchedStudies.map(async ({ study, studyDate, noRawat, statusLanjut }) => {
+        if (!(await this.isUsgPacsStudy(study))) {
+          return null;
+        }
+
+        const studyDescription = String(study?.study_description || '').trim();
+        const examinationName = studyDescription || 'USG';
+        const studyTime = this.formatStudyTime(study?.study_time);
+        let payload = null;
+
+        try {
+          const series = await this.fetchPacsSourceSeries(study, studyDate, { mode: 'summary' });
+          payload = this.buildRadiologyPacsPayload(series, { mode: 'summary' });
+        } catch (error) {
+          console.error(`[usg] gagal memuat gambar studi ${study?.study_instance_uid || ''}:`, error?.message || error);
+        }
+
+        return {
+          no_rawat: noRawat,
+          status_lanjut: statusLanjut,
+          kd_jenis_prw: '',
+          nm_perawatan: examinationName,
+          tanggal: studyTime ? `${studyDate} ${studyTime}` : studyDate,
+          tgl_periksa: studyDate,
+          pemeriksaan: examinationName,
+          judul: studyDescription,
+          hasil: '',
+          saran: '',
+          kesan: '',
+          source: 'pacs',
+          image_source: 'pacs',
+          fallback_reason: null,
+          viewer_link_available: true,
+          pacs_study_instance_uid: String(study?.study_instance_uid || ''),
+          pacs_study_description: studyDescription,
+          pacs_number_of_instances: Number(study?.number_of_instances) || 0,
+          pacs_modality: 'US',
+          pacs_total_images: 0,
+          pacs_metadata_only: true,
+          pacs_full_loaded: false,
+          pacs_series: [],
+          pacs_images: [],
+          ...(payload || {})
+        };
+      })
+    );
+
+    return results.filter(Boolean);
+  }
+
   static async fetchAutoStopOrders(noRawats) {
     const normalizedNoRawats = [...new Set(
       (Array.isArray(noRawats) ? noRawats : [noRawats])

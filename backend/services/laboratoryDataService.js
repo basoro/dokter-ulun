@@ -940,6 +940,202 @@ class LaboratoryDataService {
       connection.release();
     }
   }
+
+  /**
+   * Perbandingan hasil laboratorium pasien dalam bentuk matriks
+   * (baris = item pemeriksaan, kolom = tanggal/jam hasil).
+   * mode kunjungan: berdasarkan no_rawat. mode semua kunjungan: berdasarkan No RM
+   * dibatasi rentang bulan terakhir.
+   */
+  async getLabComparison({ no_rawat = '', no_rkm_medis = '', allVisits = false, months = 2 } = {}) {
+    const connection = await this.getConnection();
+    try {
+      const normalizedNoRawat = String(no_rawat || '').trim();
+      const normalizedNoRm = String(no_rkm_medis || '').trim();
+      const rawAllVisits = String(allVisits ?? '').trim().toLowerCase();
+      const useAllVisits = allVisits === true || rawAllVisits === '1' || rawAllVisits === 'true';
+      const requestedMonths = Number(months);
+      const normalizedMonths = Number.isFinite(requestedMonths) && requestedMonths > 0
+        ? Math.min(Math.trunc(requestedMonths), 24)
+        : 2;
+
+      if (useAllVisits && !normalizedNoRm) {
+        throw new Error('no_rkm_medis is required');
+      }
+
+      if (!useAllVisits && !normalizedNoRawat) {
+        throw new Error('no_rawat is required');
+      }
+
+      const formatYmd = (date) => {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+
+      const periodEndDate = new Date();
+      const periodStartDate = new Date();
+      periodStartDate.setMonth(periodStartDate.getMonth() - normalizedMonths);
+      const periodStart = formatYmd(periodStartDate);
+      const periodEnd = formatYmd(periodEndDate);
+
+      const scopeClause = useAllVisits
+        ? 'rp.no_rkm_medis = ? AND dpl.tgl_periksa >= ?'
+        : 'dpl.no_rawat = ?';
+      const scopeParams = useAllVisits ? [normalizedNoRm, periodStart] : [normalizedNoRawat];
+
+      const resultsQuery = `
+        SELECT
+          dpl.no_rawat,
+          dpl.tgl_periksa,
+          dpl.jam,
+          COALESCE(NULLIF(jpl.nm_perawatan, ''), 'Pemeriksaan Lainnya') AS panel_name,
+          COALESCE(NULLIF(tl.Pemeriksaan, ''), '-') AS item_name,
+          COALESCE(tl.satuan, '') AS satuan,
+          dpl.nilai,
+          dpl.nilai_rujukan,
+          dpl.keterangan,
+          COALESCE(tl.urut, 9999) AS urut
+        FROM detail_periksa_lab dpl
+        INNER JOIN reg_periksa rp ON rp.no_rawat = dpl.no_rawat
+        LEFT JOIN template_laboratorium tl ON tl.id_template = dpl.id_template
+        LEFT JOIN jns_perawatan_lab jpl
+          ON jpl.kd_jenis_prw = COALESCE(NULLIF(dpl.kd_jenis_prw, ''), tl.kd_jenis_prw)
+        WHERE ${scopeClause}
+        ORDER BY dpl.tgl_periksa DESC, dpl.jam DESC, panel_name ASC, urut ASC, tl.id_template ASC
+      `;
+
+      const patientQuery = `
+        SELECT rp.no_rawat, rp.no_rkm_medis, COALESCE(p.nm_pasien, '') AS nm_pasien
+        FROM reg_periksa rp
+        LEFT JOIN pasien p ON p.no_rkm_medis = rp.no_rkm_medis
+        WHERE ${useAllVisits ? 'rp.no_rkm_medis = ?' : 'rp.no_rawat = ?'}
+        ORDER BY rp.tgl_registrasi DESC
+        LIMIT 1
+      `;
+
+      const [[resultRows], [patientRows]] = await Promise.all([
+        connection.execute(resultsQuery, scopeParams),
+        connection.execute(patientQuery, [useAllVisits ? normalizedNoRm : normalizedNoRawat])
+      ]);
+
+      const toDateString = (value) => {
+        if (value instanceof Date) {
+          return formatYmd(value);
+        }
+        return String(value || '').slice(0, 10);
+      };
+      const toTimeString = (value) => {
+        if (value instanceof Date) {
+          const hours = String(value.getHours()).padStart(2, '0');
+          const minutes = String(value.getMinutes()).padStart(2, '0');
+          const seconds = String(value.getSeconds()).padStart(2, '0');
+          return `${hours}:${minutes}:${seconds}`;
+        }
+        return String(value || '').slice(0, 8);
+      };
+
+      const dates = [];
+      const dateIndex = new Map();
+      const groups = [];
+      const groupIndex = new Map();
+      let minDate = '';
+      let maxDate = '';
+
+      for (const row of Array.isArray(resultRows) ? resultRows : []) {
+        const tglPeriksa = toDateString(row.tgl_periksa);
+        if (!tglPeriksa) {
+          continue;
+        }
+
+        const jamPeriksa = toTimeString(row.jam);
+        const dateKey = `${tglPeriksa}|${jamPeriksa}`;
+
+        if (!dateIndex.has(dateKey)) {
+          dateIndex.set(dateKey, dates.length);
+          dates.push({ key: dateKey, tgl_periksa: tglPeriksa, jam: jamPeriksa });
+        }
+
+        if (!minDate || tglPeriksa < minDate) minDate = tglPeriksa;
+        if (!maxDate || tglPeriksa > maxDate) maxDate = tglPeriksa;
+
+        const groupName = String(row.panel_name || '').trim() || 'Pemeriksaan Lainnya';
+        if (!groupIndex.has(groupName)) {
+          groupIndex.set(groupName, groups.length);
+          groups.push({ name: groupName, items: [], itemIndex: new Map() });
+        }
+        const group = groups[groupIndex.get(groupName)];
+
+        const itemName = String(row.item_name || '').trim() || '-';
+        const itemKey = itemName.toLowerCase();
+        if (!group.itemIndex.has(itemKey)) {
+          group.itemIndex.set(itemKey, group.items.length);
+          group.items.push({
+            name: itemName,
+            unit: String(row.satuan || '').trim(),
+            reference: '',
+            order: Number(row.urut) || 9999,
+            values: {}
+          });
+        }
+        const item = group.items[group.itemIndex.get(itemKey)];
+
+        const reference = String(row.nilai_rujukan || '').trim();
+        if (!item.reference && reference) {
+          item.reference = reference;
+        }
+        if (!item.unit && String(row.satuan || '').trim()) {
+          item.unit = String(row.satuan).trim();
+        }
+
+        const rawFlag = String(row.keterangan || '').trim().toUpperCase();
+        item.values[dateKey] = {
+          value: row.nilai === null || row.nilai === undefined ? '' : String(row.nilai).trim(),
+          flag: rawFlag === 'H' || rawFlag === 'L' ? rawFlag : '',
+          reference
+        };
+      }
+
+      const normalizedGroups = groups.map((group) => ({
+        name: group.name,
+        items: group.items
+          .slice()
+          .sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name))
+          .map((item) => ({
+            name: item.name,
+            unit: item.unit,
+            reference: item.reference,
+            values: item.values
+          }))
+      }));
+
+      const patient = patientRows?.[0] || {};
+
+      return {
+        success: true,
+        data: {
+          scope: useAllVisits ? 'patient' : 'visit',
+          months: normalizedMonths,
+          no_rawat: useAllVisits ? '' : normalizedNoRawat,
+          no_rkm_medis: normalizedNoRm || String(patient.no_rkm_medis || '').trim(),
+          patient_name: String(patient.nm_pasien || '').trim(),
+          period_start: useAllVisits ? periodStart : '',
+          period_end: useAllVisits ? periodEnd : '',
+          range: { start: minDate, end: maxDate },
+          dates,
+          groups: normalizedGroups,
+          summary: {
+            groupCount: normalizedGroups.length,
+            itemCount: normalizedGroups.reduce((total, group) => total + group.items.length, 0),
+            dateCount: dates.length
+          }
+        }
+      };
+    } finally {
+      connection.release();
+    }
+  }
 }
 
 export default new LaboratoryDataService();

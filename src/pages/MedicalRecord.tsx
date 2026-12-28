@@ -34,6 +34,7 @@ import { format } from "date-fns";
 import { API_CONFIG, API_URLS } from '@/config/api';
 import { DatePickerPopover } from '@/components/DatePickerPopover';
 import { NoteListToolbar } from '@/components/NoteListToolbar';
+import { LabComparisonModal } from '@/components/modals/LabComparisonModal';
 import { handleNoteListKeyDown } from '@/lib/note-list';
 import logoImg from '@/assets/logo.png';
 
@@ -1298,6 +1299,16 @@ const isCtRadiologyCandidate = (rad: {
   );
 };
 
+const getRadiologyItemTimestamp = (rad: any) => {
+  const explicitTimestamp = Number(rad?.__timestamp);
+  if (Number.isFinite(explicitTimestamp) && explicitTimestamp > 0) {
+    return explicitTimestamp;
+  }
+
+  const parsedDate = parseDateLike(rad?.tanggal || rad?.tgl_periksa);
+  return parsedDate ? parsedDate.getTime() : 0;
+};
+
 const getPrescriptionItemPrice = (item?: { harga?: unknown; jumlah?: unknown } | null) => {
   const unitPrice = Number(item?.harga) || 0;
   const quantity = Number(item?.jumlah) || 0;
@@ -2065,7 +2076,11 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
   const [showAllInpatientLaboratoryHistory, setShowAllInpatientLaboratoryHistory] = useState(false);
   const [showAllOutpatientRadiologyHistory, setShowAllOutpatientRadiologyHistory] = useState(false);
   const [showAllInpatientRadiologyHistory, setShowAllInpatientRadiologyHistory] = useState(false);
-  const [radiologyHistoryCtFilter, setRadiologyHistoryCtFilter] = useState<'all' | 'ct' | 'non-ct'>('all');
+  const [radiologyHistoryCtFilter, setRadiologyHistoryCtFilter] = useState<'all' | 'ct' | 'non-ct' | 'usg'>('all');
+  const [usgStudies, setUsgStudies] = useState<any[]>([]);
+  const [loadingUsgStudies, setLoadingUsgStudies] = useState(false);
+  const [usgStudiesError, setUsgStudiesError] = useState('');
+  const usgStudiesLoadedNoRmRef = useRef('');
   const [radiologyDataTab, setRadiologyDataTab] = useState<'current' | 'history'>('history');
   const [editingLabRequestNo, setEditingLabRequestNo] = useState<string | null>(null);
   const [labFormNoRawat, setLabFormNoRawat] = useState<string>('');
@@ -2112,6 +2127,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
   const [isCompoundFormOpen, setIsCompoundFormOpen] = useState(false);
   const [isPackageFormOpen, setIsPackageFormOpen] = useState(false);
   const [isLabFormOpen, setIsLabFormOpen] = useState(false);
+  const [isLabComparisonOpen, setIsLabComparisonOpen] = useState(false);
   const [isRadiologyFormOpen, setIsRadiologyFormOpen] = useState(false);
   const [isIgdTriageFormOpen, setIsIgdTriageFormOpen] = useState(false);
   const [konsulTerapiCatatan, setKonsulTerapiCatatan] = useState('');
@@ -3346,18 +3362,43 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     const examinationName = String(
       rad?.pemeriksaan || rad?.nm_perawatan || rad?.judul || ''
     ).toUpperCase();
-    const isCtExamination = examinationName.includes('CT');
+    const modality = String(rad?.pacs_modality || '').trim().toUpperCase();
 
+    if (radiologyHistoryCtFilter === 'usg') {
+      return modality === 'US' || /\bUSG\b|ULTRASON/i.test(examinationName);
+    }
+
+    const isCtExamination = modality === 'CT' || examinationName.includes('CT');
     return radiologyHistoryCtFilter === 'ct' ? isCtExamination : !isCtExamination;
   }, [radiologyHistoryCtFilter]);
-  const outpatientRadiologyHistoryCtFiltered = useMemo(
-    () => outpatientRadiologyHistory.filter(matchesRadiologyCtFilter),
-    [outpatientRadiologyHistory, matchesRadiologyCtFilter]
+  const usgStudiesOutpatient = useMemo(
+    () => usgStudies.filter((rad) => String(rad?.status_lanjut || '').trim().toUpperCase() !== 'RANAP'),
+    [usgStudies]
   );
-  const inpatientRadiologyHistoryCtFiltered = useMemo(
-    () => radiologyHistoryInpatientView.filter(matchesRadiologyCtFilter),
-    [radiologyHistoryInpatientView, matchesRadiologyCtFilter]
+  const usgStudiesInpatient = useMemo(
+    () => usgStudies.filter((rad) => String(rad?.status_lanjut || '').trim().toUpperCase() === 'RANAP'),
+    [usgStudies]
   );
+  const outpatientRadiologyHistoryCtFiltered = useMemo(() => {
+    const filtered = outpatientRadiologyHistory.filter(matchesRadiologyCtFilter);
+    if (radiologyHistoryCtFilter !== 'all' || usgStudiesOutpatient.length === 0) {
+      return filtered;
+    }
+
+    return [...filtered, ...usgStudiesOutpatient].sort(
+      (left, right) => getRadiologyItemTimestamp(right) - getRadiologyItemTimestamp(left)
+    );
+  }, [outpatientRadiologyHistory, matchesRadiologyCtFilter, radiologyHistoryCtFilter, usgStudiesOutpatient]);
+  const inpatientRadiologyHistoryCtFiltered = useMemo(() => {
+    const filtered = radiologyHistoryInpatientView.filter(matchesRadiologyCtFilter);
+    if (radiologyHistoryCtFilter !== 'all' || usgStudiesInpatient.length === 0) {
+      return filtered;
+    }
+
+    return [...filtered, ...usgStudiesInpatient].sort(
+      (left, right) => getRadiologyItemTimestamp(right) - getRadiologyItemTimestamp(left)
+    );
+  }, [radiologyHistoryInpatientView, matchesRadiologyCtFilter, radiologyHistoryCtFilter, usgStudiesInpatient]);
   const displayedOutpatientRadiologyHistoryCtFiltered = useMemo(
     () => (
       showAllOutpatientRadiologyHistory
@@ -3374,6 +3415,66 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     ),
     [inpatientRadiologyHistoryCtFiltered, showAllInpatientRadiologyHistory]
   );
+  useEffect(() => {
+    if (activeTab !== 'radiology' || radiologyDataTab !== 'history') {
+      return;
+    }
+
+    if (radiologyHistoryCtFilter !== 'all' && radiologyHistoryCtFilter !== 'usg') {
+      return;
+    }
+
+    const normalizedNoRm = String(no_rkm_medis || '').trim();
+    if (!normalizedNoRm) {
+      setUsgStudies([]);
+      setUsgStudiesError('');
+      return;
+    }
+
+    if (usgStudiesLoadedNoRmRef.current === normalizedNoRm) {
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingUsgStudies(true);
+    setUsgStudiesError('');
+
+    const params = new URLSearchParams({
+      action: 'get_usg_studies',
+      no_rkm_medis: normalizedNoRm
+    });
+
+    fetch(`${API_URLS.RADIOLOGY_DATA}?${params.toString()}`)
+      .then(async (response) => {
+        const responseJson = await response.json().catch(() => null);
+        if (!response.ok || !responseJson?.success) {
+          throw new Error(responseJson?.error || 'Gagal memuat data USG');
+        }
+        return Array.isArray(responseJson?.data?.studies) ? responseJson.data.studies : [];
+      })
+      .then((studies) => {
+        if (!cancelled) {
+          usgStudiesLoadedNoRmRef.current = normalizedNoRm;
+          setUsgStudies(studies);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setUsgStudies([]);
+          setUsgStudiesError(error instanceof Error ? error.message : 'Gagal memuat data USG');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingUsgStudies(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, radiologyDataTab, radiologyHistoryCtFilter, no_rkm_medis]);
+
   const getRadiologyHistoryCardObserverKey = useCallback((rad: any) => (
     getRadiologyPacsKey(rad) || [
       String(rad?.no_rawat || '').trim(),
@@ -6652,6 +6753,22 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
         {renderRadiologyPacsImages(rad)}
       </div>
     )});
+  };
+  const renderUsgStudies = () => {
+    if (loadingUsgStudies) {
+      return (
+        <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Memuat data USG dari PACS...
+        </div>
+      );
+    }
+
+    if (usgStudiesError) {
+      return <p className="text-sm text-destructive">{usgStudiesError}</p>;
+    }
+
+    return renderRadiologyHistoryCards(usgStudies);
   };
   const renderDeferredTabState = (label: string, isTabLoading = loadingFocusedTab) => (
     <div className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
@@ -16323,6 +16440,28 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                 </div>
               </Collapsible>
 
+              {/* Perbandingan Hasil Laboratorium */}
+              <div className="border rounded-lg p-4 mb-6 bg-muted/30">
+                <button
+                  type="button"
+                  onClick={() => setIsLabComparisonOpen(true)}
+                  className="w-full flex items-center justify-between text-lg font-semibold mb-0 hover:text-primary transition-colors"
+                >
+                  <div className="flex items-center">
+                    <FlaskConical className="h-5 w-5 mr-2" />
+                    Perbandingan Hasil Laboratorium
+                  </div>
+                  <ChevronDown className="h-5 w-5 transition-transform duration-200 -rotate-90" />
+                </button>
+              </div>
+
+              <LabComparisonModal
+                isOpen={isLabComparisonOpen}
+                onClose={() => setIsLabComparisonOpen(false)}
+                noRawat={formattedNoRawat}
+                noRkmMedis={String(no_rkm_medis || '')}
+              />
+
               {/* Laboratory Canvas */}
               <div className="mb-6 rounded-lg border-2 border-dashed border-gray-300 bg-gray-50/50 p-6 dark:border-slate-700 dark:bg-slate-900/50">
                 <h4 className="mb-4 text-center text-lg font-semibold dark:text-slate-100">
@@ -16887,17 +17026,20 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                       </TabsList>
                       <Tabs
                         value={radiologyHistoryCtFilter}
-                        onValueChange={(value) => setRadiologyHistoryCtFilter(value as 'all' | 'ct' | 'non-ct')}
+                        onValueChange={(value) => setRadiologyHistoryCtFilter(value as 'all' | 'ct' | 'non-ct' | 'usg')}
                         className="mb-4"
                       >
                         <TabsList>
                           <TabsTrigger value="all">Semua</TabsTrigger>
                           <TabsTrigger value="ct">CT</TabsTrigger>
                           <TabsTrigger value="non-ct">Non-CT</TabsTrigger>
+                          <TabsTrigger value="usg">USG</TabsTrigger>
                         </TabsList>
                       </Tabs>
                       <TabsContent value="outpatient">
-                        {isFocusedRadiologyLoaded ? (
+                        {radiologyHistoryCtFilter === 'usg' ? (
+                          <div className="space-y-4">{renderUsgStudies()}</div>
+                        ) : isFocusedRadiologyLoaded ? (
                           <div className="space-y-4">
                             {renderRadiologyHistoryCards(displayedOutpatientRadiologyHistoryCtFiltered)}
                             {!showAllOutpatientRadiologyHistory && outpatientRadiologyHistoryCtFiltered.length > 1 ? (
@@ -16915,7 +17057,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                         ) : renderDeferredTabState('hasil radiologi')}
                       </TabsContent>
                       <TabsContent value="inpatient">
-                        {isFocusedRadiologyLoaded ? (
+                        {radiologyHistoryCtFilter === 'usg' ? (
+                          <div className="space-y-4">{renderUsgStudies()}</div>
+                        ) : isFocusedRadiologyLoaded ? (
                           <div className="space-y-4">
                             {renderRadiologyHistoryCards(displayedInpatientRadiologyHistoryCtFiltered)}
                             {!showAllInpatientRadiologyHistory && inpatientRadiologyHistoryCtFiltered.length > 1 ? (
