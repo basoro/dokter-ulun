@@ -2169,7 +2169,16 @@ app.get('/api/laboratory-data', async (req, res) => {
         }
         result = await LaboratoryDataService.getLabPatientDetail(no_rawat);
         break;
-        
+
+      case 'get_lab_comparison':
+        result = await LaboratoryDataService.getLabComparison({
+          no_rawat: no_rawat || '',
+          no_rkm_medis: req.query.no_rkm_medis || '',
+          allVisits: req.query.all_visits,
+          months: req.query.months
+        });
+        break;
+
       default:
         return res.status(400).json({ error: 'Invalid action' });
     }
@@ -2634,6 +2643,10 @@ app.get('/api/radiology-data', async (req, res) => {
           return res.status(400).json({ error: 'no_rawat is required' });
         }
         result = await RadiologyDataService.getRadiologyPatientPacsDetail(no_rawat);
+        break;
+
+      case 'get_usg_studies':
+        result = await RadiologyDataService.getUsgStudies(req.query.no_rkm_medis);
         break;
 
       default:
