@@ -7884,9 +7884,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
     if (hasMedicineItems) {
       // Periksa batas resep kronis untuk setiap item obat yang disalin,
       // supaya alert kronis tetap tampil seperti saat memilih obat manual.
-      // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap.
+      // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap dan resep Pulang.
       setChronicMedicineLimits({});
-      if (targetStatus !== 'Ranap') {
+      if (targetStatus !== 'Ranap' && targetStatus !== 'Pulang') {
         newMedication.obat.forEach((item, index) => {
           const kodeBrng = String(item.kode_brng || '').trim();
           if (kodeBrng) {
@@ -7971,8 +7971,8 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
         }))
       }]);
       setChronicMedicineLimits({});
-      // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap.
-      if (loadedPrescriptionStatus !== 'Ranap') {
+      // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap dan resep Pulang.
+      if (loadedPrescriptionStatus !== 'Ranap' && loadedPrescriptionStatus !== 'Pulang') {
         detailMedicines.forEach((item: any, index: number) => {
           void checkChronicMedicineLimit(0, index, String(item.kode_brng || '').trim(), med.no_resep);
         });
@@ -15205,8 +15205,9 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                       <h5 className="font-medium">Daftar Obat:</h5>
                       {medication.obat.map((obat, obatIndex) => {
                         const fieldKey = getMedicineFieldKey(medIndex, obatIndex);
-                        // Alert/batas obat kronis per item tidak berlaku pada resep Rawat Inap.
+                        // Alert/batas obat kronis per item tidak berlaku pada resep Rawat Inap dan resep Pulang.
                         const chronicLimit = medication.status !== 'Ranap'
+                          && medication.status !== 'Pulang'
                           && chronicMedicineLimits[fieldKey]?.kode_brng === obat.kode_brng
                           ? chronicMedicineLimits[fieldKey]
                           : undefined;
@@ -15283,7 +15284,7 @@ const MedicalRecord: React.FC<MedicalRecordProps> = ({
                                                 stok: Number(option.stok) || 0,
                                                 kategori_ddd: option.kategori_ddd || ''
                                               });
-                                              if (medication.status !== 'Ranap') {
+                                              if (medication.status !== 'Ranap' && medication.status !== 'Pulang') {
                                                 void checkChronicMedicineLimit(medIndex, obatIndex, option.kode_brng);
                                               }
                                               setMedicineSearchQuery((previous) => ({

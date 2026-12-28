@@ -639,8 +639,9 @@ class PrescriptionDataService {
   }
 
   async validateChronicPrescriptionMedicines(connection, no_rawat, medicines, excludedNoResep = '', prescriptionStatus = '') {
-    // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap.
-    if (this.normalizePrescriptionStatus(prescriptionStatus) === 'ranap') {
+    // Alert/batas obat kronis tidak berlaku pada resep Rawat Inap dan resep Pulang.
+    const normalizedStatus = this.normalizePrescriptionStatus(prescriptionStatus);
+    if (normalizedStatus === 'ranap' || normalizedStatus === 'pulang') {
       return;
     }
 
