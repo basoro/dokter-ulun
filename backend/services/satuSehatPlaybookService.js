@@ -96,6 +96,17 @@ const safeQuery = async (sql, params = []) => {
   }
 };
 
+const toDateStr = (value) => {
+  if (!value) return '';
+  if (value instanceof Date) {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value);
+};
+
 const shortId = (value) => {
   const text = String(value ?? '');
   if (text.length <= 26) return text;
@@ -355,7 +366,7 @@ class SatuSehatPlaybookService {
   static async getVisit(noRawat) {
     const rows = await safeQuery(
       `SELECT rp.no_rawat, rp.kd_dokter, rp.kd_poli, rp.tgl_registrasi, rp.jam_reg,
-              rp.no_rkm_medis, rp.status_lanjut,
+              rp.no_rkm_medis, rp.status_lanjut, rp.stts, rp.status_bayar, rp.biaya_reg,
               p.nm_pasien, p.no_ktp,
               d.nm_dokter,
               pl.nm_poli
@@ -598,6 +609,35 @@ class SatuSehatPlaybookService {
       manualByStep[stepId].push(row);
     }
 
+    // Ringkasan Encounter di SATUSEHAT untuk kartu "Kunjungan berjalan" (langkah 2b).
+    let encounterSummary = null;
+    if (encounterId) {
+      const encResp = await SatuSehatPlaybookService.fhirGet(`Encounter/${encodeURIComponent(encounterId)}`, settings);
+      const encJson = encResp.json && typeof encResp.json === 'object' ? encResp.json : null;
+      if (Number(encResp.http_code) === 200 && encJson && encJson.resourceType === 'Encounter') {
+        const loc = Array.isArray(encJson.location) && encJson.location[0] && typeof encJson.location[0] === 'object'
+          ? encJson.location[0]
+          : {};
+        const locRef = String(loc?.location?.reference ?? '');
+        encounterSummary = {
+          ok: true,
+          id: encounterId,
+          status: String(encJson.status ?? ''),
+          location_id: locRef.startsWith('Location/') ? locRef.slice(9) : '',
+          location_display: String(loc?.location?.display ?? ''),
+          period_start: String(encJson?.period?.start ?? ''),
+          history_count: Array.isArray(encJson.statusHistory) ? encJson.statusHistory.length : 0,
+          location_count: Array.isArray(encJson.location) ? encJson.location.length : 0
+        };
+      } else {
+        encounterSummary = {
+          ok: false,
+          id: encounterId,
+          error: encResp.error || `Gagal mengambil Encounter (HTTP ${encResp.http_code}).`
+        };
+      }
+    }
+
     const remainingTypeCounts = { ...sentTypeCounts };
     const built = [];
     for (const step of STEPS) {
@@ -767,6 +807,46 @@ class SatuSehatPlaybookService {
         if (step.id === 'klaim.tempel_akun') row.can_send = false;
       }
 
+      // Pendaftaran Kunjungan (2a): status Terkirim bila Encounter sudah ada,
+      // dan tampilkan detail kunjungan dari reg_periksa.
+      if (step.id === 'pembukaan.kunjungan') {
+        row.visit_detail = {
+          no_rawat: String(visit.no_rawat ?? ''),
+          no_rkm_medis: String(visit.no_rkm_medis ?? ''),
+          nm_pasien: String(visit.nm_pasien ?? ''),
+          no_ktp: String(visit.no_ktp ?? ''),
+          tgl_registrasi: toDateStr(visit.tgl_registrasi),
+          jam_reg: String(visit.jam_reg ?? ''),
+          kd_poli: String(visit.kd_poli ?? ''),
+          nm_poli: String(visit.nm_poli ?? ''),
+          kd_dokter: String(visit.kd_dokter ?? ''),
+          nm_dokter: String(visit.nm_dokter ?? ''),
+          status_lanjut: String(visit.status_lanjut ?? ''),
+          stts: String(visit.stts ?? ''),
+          status_bayar: String(visit.status_bayar ?? ''),
+          biaya_reg: String(visit.biaya_reg ?? '')
+        };
+        row.encounter_id = encounterId;
+        if (encounterId) {
+          const sentCount = Math.max(row.sent, 1);
+          row.total = Math.max(row.total, sentCount);
+          row.sent = sentCount;
+          row.remaining = 0;
+          row.status = 'terkirim';
+          row.badge_class = 'label label-success';
+          row.badge_text = `${sentCount} terkirim`;
+          row.counts_text = `${sentCount} resource terkirim`;
+          row.locked = false;
+          row.lock_reason = '';
+          row.can_send = false;
+        }
+      }
+
+      // Masuk Ruang Pemeriksaan (2b): kartu "Kunjungan berjalan" dari Encounter SATUSEHAT.
+      if (step.id === 'pembukaan.ruang_pemeriksaan' && encounterSummary) {
+        row.encounter_summary = encounterSummary;
+      }
+
       built.push(row);
     }
 
@@ -802,7 +882,7 @@ class SatuSehatPlaybookService {
       no_rawat: nomor,
       no_rkm_medis: String(visit.no_rkm_medis ?? ''),
       nm_pasien: String(visit.nm_pasien ?? ''),
-      tgl_registrasi: String(visit.tgl_registrasi ?? ''),
+      tgl_registrasi: toDateStr(visit.tgl_registrasi),
       jam_reg: String(visit.jam_reg ?? ''),
       nm_poli: String(visit.nm_poli ?? ''),
       nm_dokter: String(visit.nm_dokter ?? ''),

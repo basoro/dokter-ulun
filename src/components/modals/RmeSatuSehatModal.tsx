@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ChevronDown, HeartPulse, Loader2, RefreshCw, Network } from 'lucide-react';
+import { ChevronDown, Clock, HeartPulse, Loader2, MapPin, RefreshCw, Network } from 'lucide-react';
 import { API_URLS } from '@/config/api';
 
 interface RmeSatuSehatModalProps {
@@ -70,6 +70,34 @@ interface BoardStep {
   lock_reason: string;
   last_message: string;
   last_at: string;
+  encounter_id?: string;
+  encounter_summary?: {
+    ok: boolean;
+    id?: string;
+    status?: string;
+    location_id?: string;
+    location_display?: string;
+    period_start?: string;
+    history_count?: number;
+    location_count?: number;
+    error?: string;
+  };
+  visit_detail?: {
+    no_rawat?: string;
+    no_rkm_medis?: string;
+    nm_pasien?: string;
+    no_ktp?: string;
+    tgl_registrasi?: string;
+    jam_reg?: string;
+    kd_poli?: string;
+    nm_poli?: string;
+    kd_dokter?: string;
+    nm_dokter?: string;
+    status_lanjut?: string;
+    stts?: string;
+    status_bayar?: string;
+    biaya_reg?: string;
+  };
   manual_items?: Array<{
     id: string;
     resource_type: string;
@@ -405,6 +433,62 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                         <div className="mt-1 text-xs text-muted-foreground">
                           {step.last_at} — {step.last_message}
                         </div>
+                      )}
+                      {step.id === 'pembukaan.kunjungan' && step.visit_detail && (
+                        <div className="mt-2 rounded-md border bg-muted/30 p-2 text-xs">
+                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            Data Kunjungan (reg_periksa)
+                          </div>
+                          <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                            {renderKv('Tgl / Jam Reg', `${step.visit_detail.tgl_registrasi || ''} ${step.visit_detail.jam_reg || ''}`.trim())}
+                            {renderKv('Pasien', step.visit_detail.nm_pasien)}
+                            {renderKv('No. RM', step.visit_detail.no_rkm_medis)}
+                            {renderKv('Poli', `${step.visit_detail.kd_poli || ''} ${step.visit_detail.nm_poli || ''}`.trim())}
+                            {renderKv('Dokter / DPJP', `${step.visit_detail.kd_dokter || ''} ${step.visit_detail.nm_dokter || ''}`.trim())}
+                            {renderKv('Status Lanjut', step.visit_detail.status_lanjut)}
+                            {renderKv('Status Kunjungan', step.visit_detail.stts)}
+                            {renderKv('Status Bayar', step.visit_detail.status_bayar)}
+                          </div>
+                          {renderKv('Encounter', step.encounter_id ? `Encounter/${step.encounter_id}` : 'belum ada')}
+                        </div>
+                      )}
+                      {step.id === 'pembukaan.ruang_pemeriksaan' && step.encounter_summary && (
+                        step.encounter_summary.ok ? (
+                          <div className="mt-2 rounded-lg border bg-card p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 text-sm font-semibold">
+                                <HeartPulse className="h-4 w-4" />
+                                Kunjungan berjalan
+                              </span>
+                              <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                                {step.encounter_summary.status || '-'}
+                              </span>
+                            </div>
+                            {step.encounter_summary.location_display && (
+                              <div className="mt-2 flex items-start gap-1.5 text-sm">
+                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                <span>{step.encounter_summary.location_display}</span>
+                              </div>
+                            )}
+                            {step.encounter_summary.period_start && (
+                              <div className="mt-1 flex items-start gap-1.5 text-sm">
+                                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                <span>Mulai {step.encounter_summary.period_start}</span>
+                              </div>
+                            )}
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-muted-foreground">
+                              <span>
+                                {step.encounter_summary.history_count ?? 0} riwayat status{'  '}
+                                {step.encounter_summary.location_count ?? 0} ruangan
+                              </span>
+                              <code className="rounded bg-muted px-1.5 py-0.5">{step.encounter_summary.id}</code>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="mt-2 rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+                            {step.encounter_summary.error || 'Gagal mengambil data Encounter dari SATUSEHAT.'}
+                          </div>
+                        )
                       )}
                       {step.manual_count ? (
                         <div className="mt-1.5 text-xs">
