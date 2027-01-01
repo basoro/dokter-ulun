@@ -545,7 +545,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Network className="h-5 w-5" />
-            RME Satu Sehat
+            Monitoring RME Satu Sehat
             {patientName ? <small className="font-normal text-muted-foreground">· {patientName}</small> : null}
           </DialogTitle>
         </DialogHeader>

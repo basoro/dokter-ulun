@@ -185,7 +185,7 @@ const RawatJalanTabs = () => {
     },
     {
       key: 'rme-satu-sehat',
-      label: 'RME Satu Sehat',
+      label: 'Monitoring RME Satu Sehat',
       icon: <Network size={14} />,
       onSelect: () => setRmeModalRow(row)
     }
