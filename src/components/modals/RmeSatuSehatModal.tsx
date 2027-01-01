@@ -77,6 +77,14 @@ interface BoardStep {
     tgl_perawatan?: string;
     jam_rawat?: string;
   };
+  pemeriksaan_fisik?: {
+    source?: string;
+    items?: Array<{
+      tgl_perawatan?: string;
+      jam_rawat?: string;
+      values?: Record<string, string>;
+    }>;
+  };
   encounter_summary?: {
     ok: boolean;
     id?: string;
@@ -424,7 +432,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">{step.desc}</div>
                       {!(step.counts_text === 'Tidak ada data pada kunjungan ini' && (
-                        step.keluhan_utama?.keluhan || step.visit_detail || step.encounter_summary?.ok
+                        step.keluhan_utama?.keluhan || step.pemeriksaan_fisik?.items?.length || step.visit_detail || step.encounter_summary?.ok
                       )) && (
                         <div className="mt-1 text-xs text-muted-foreground">
                           {step.ref_id ? (
@@ -473,6 +481,38 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                             <div className="whitespace-pre-wrap text-sm">{step.keluhan_utama.keluhan}</div>
                           ) : (
                             <div className="text-muted-foreground">Belum ada data keluhan.</div>
+                          )}
+                        </div>
+                      )}
+                      {step.id === 'asesmen.observasi' && step.pemeriksaan_fisik && (
+                        <div className="mt-2 space-y-2">
+                          {step.pemeriksaan_fisik.items?.length ? (
+                            step.pemeriksaan_fisik.items.map((item, idx) => (
+                              <div key={idx} className="rounded-md border bg-muted/30 p-2 text-xs">
+                                {(item.tgl_perawatan || item.jam_rawat) && (
+                                  <div className="mb-1 text-[11px] text-muted-foreground">
+                                    {`${item.tgl_perawatan || ''} ${item.jam_rawat || ''}`.trim()}
+                                  </div>
+                                )}
+                                <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                                  {renderKv('Suhu Tubuh', item.values?.suhu_tubuh)}
+                                  {renderKv('Tensi', item.values?.tensi)}
+                                  {renderKv('Nadi', item.values?.nadi)}
+                                  {renderKv('Respirasi', item.values?.respirasi)}
+                                  {renderKv('SpO2', item.values?.spo2)}
+                                  {renderKv('Tinggi', item.values?.tinggi)}
+                                  {renderKv('Berat', item.values?.berat)}
+                                  {renderKv('GCS', item.values?.gcs)}
+                                </div>
+                                {item.values?.pemeriksaan && (
+                                  <div className="mt-1 whitespace-pre-wrap text-sm">{item.values.pemeriksaan}</div>
+                                )}
+                              </div>
+                            ))
+                          ) : (
+                            <div className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+                              Belum ada data pemeriksaan fisik.
+                            </div>
                           )}
                         </div>
                       )}

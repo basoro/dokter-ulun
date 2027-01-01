@@ -649,6 +649,34 @@ class SatuSehatPlaybookService {
     );
     const keluhanRow = keluhanRows?.[0] || null;
 
+    // Hasil Pemeriksaan Fisik (4): semua baris tanda vital & pemeriksaan dari tabel pemeriksaan.
+    const fisikCols = ['suhu_tubuh', 'tensi', 'nadi', 'respirasi', 'tinggi', 'berat', 'gcs'];
+    if (isRawatInap) fisikCols.push('spo2');
+    const fisikSelect = ['tgl_perawatan', 'jam_rawat', ...fisikCols, 'pemeriksaan'];
+    const fisikWhere = [...fisikCols, 'pemeriksaan']
+      .map((c) => `TRIM(COALESCE(\`${c}\`, '')) <> ''`)
+      .join(' OR ');
+    const fisikRows = await safeQuery(
+      `SELECT ${fisikSelect.map((c) => `\`${c}\``).join(', ')} FROM ${keluhanTable}
+       WHERE no_rawat = ? AND (${fisikWhere})
+       ORDER BY tgl_perawatan DESC, jam_rawat DESC`,
+      [nomor]
+    );
+    const fisikItems = (fisikRows || []).map((r) => {
+      const values = {};
+      for (const c of fisikCols) {
+        const v = String(r[c] ?? '').trim();
+        if (v) values[c] = v;
+      }
+      const pemeriksaan = String(r.pemeriksaan ?? '').trim();
+      if (pemeriksaan) values.pemeriksaan = pemeriksaan;
+      return {
+        tgl_perawatan: toDateStr(r.tgl_perawatan),
+        jam_rawat: String(r.jam_rawat ?? ''),
+        values
+      };
+    });
+
     const remainingTypeCounts = { ...sentTypeCounts };
     const built = [];
     for (const step of STEPS) {
@@ -860,6 +888,14 @@ class SatuSehatPlaybookService {
           keluhan: String(keluhanRow?.keluhan ?? '').trim(),
           tgl_perawatan: toDateStr(keluhanRow?.tgl_perawatan),
           jam_rawat: String(keluhanRow?.jam_rawat ?? '')
+        };
+      }
+
+      // Hasil Pemeriksaan Fisik (4): tampilkan semua data dari pemeriksaan_ralan / pemeriksaan_ranap.
+      if (step.id === 'asesmen.observasi') {
+        row.pemeriksaan_fisik = {
+          source: keluhanTable,
+          items: fisikItems
         };
       }
 
