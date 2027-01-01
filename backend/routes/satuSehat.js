@@ -1,5 +1,6 @@
 import express from 'express';
 import SatuSehatRmeService from '../services/satuSehatRmeService.js';
+import SatuSehatPlaybookService from '../services/satuSehatPlaybookService.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { executeQuery } from '../config/database.js';
 
@@ -243,6 +244,39 @@ router.get('/cek-resource/:resourceType/:id', asyncHandler(async (req, res) => {
   const result = await SatuSehatRmeService.fetchFhirResource(resourceType, id, settings);
 
   return res.json({ success: result.found, ...result });
+}));
+
+/**
+ * @route POST /satu-sehat/playbook-ralan
+ * @desc Board Playbook Rawat Jalan (RME SIMRS) untuk satu kunjungan.
+ */
+router.post('/playbook-ralan', asyncHandler(async (req, res) => {
+  const no_rawat = String(req.body?.no_rawat || '').trim();
+  if (!no_rawat) {
+    return res.status(422).json({ status: 'error', message: 'No. rawat wajib diisi.' });
+  }
+
+  const board = await SatuSehatPlaybookService.getBoard(no_rawat);
+  if (!board) {
+    return res.status(404).json({ status: 'error', message: `Kunjungan rawat jalan ${no_rawat} tidak ditemukan.` });
+  }
+
+  return res.json({ status: 'success', data: board });
+}));
+
+/**
+ * @route POST /satu-sehat/playbook-ralan/ermss
+ * @desc Ambil ERM SATUSEHAT berdasarkan Encounter kunjungan (RME Satu Sehat).
+ */
+router.post('/playbook-ralan/ermss', asyncHandler(async (req, res) => {
+  const no_rawat = String(req.body?.no_rawat || '').trim();
+  if (!no_rawat) {
+    return res.status(422).json({ status: 'error', message: 'No. rawat wajib diisi.' });
+  }
+
+  const result = await SatuSehatPlaybookService.fetchExternalErm(no_rawat);
+  const statusCode = result.status === 'success' ? 200 : (result.message.includes('belum ada') ? 422 : 502);
+  return res.status(statusCode).json(result);
 }));
 
 export default router;

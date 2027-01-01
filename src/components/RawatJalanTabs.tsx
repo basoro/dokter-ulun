@@ -17,8 +17,10 @@ import {
   ExternalLink,
   PanelRightOpen,
   CircleCheck,
-  XCircle
+  XCircle,
+  Network
 } from 'lucide-react';
+import { RmeSatuSehatModal } from '@/components/modals/RmeSatuSehatModal';
 import { 
   Select,
   SelectContent,
@@ -120,6 +122,7 @@ const RawatJalanTabs = () => {
   const [itemsPerPage, setItemsPerPage] = useState(parsePositiveInt(searchParams.get('itemsPerPage'), 10));
   const [tabCounts, setTabCounts] = useState<Record<RawatJalanTab, number>>(emptyTabCounts);
   const [showAssesmenColumn, setShowAssesmenColumn] = useState(false);
+  const [rmeModalRow, setRmeModalRow] = useState<any | null>(null);
   const debouncedSearchQuery = useDebouncedValue(searchQuery.trim(), 300);
   const effectiveDoctorFilter = doctorFilter || "all";
   const requestDoctorFilter = doctorFilter || "all";
@@ -179,6 +182,12 @@ const RawatJalanTabs = () => {
       label: 'Clinical Pathway',
       icon: <FileText size={14} />,
       onSelect: () => openClinicalPathwayModal(row)
+    },
+    {
+      key: 'rme-satu-sehat',
+      label: 'RME Satu Sehat',
+      icon: <Network size={14} />,
+      onSelect: () => setRmeModalRow(row)
     }
   ];
 
@@ -722,6 +731,13 @@ const RawatJalanTabs = () => {
           </Card>
         </TabsContent>
       ))}
+
+      <RmeSatuSehatModal
+        isOpen={Boolean(rmeModalRow)}
+        onClose={() => setRmeModalRow(null)}
+        noRawat={String(rmeModalRow?.no_rawat || '')}
+        patientName={String(rmeModalRow?.name || rmeModalRow?.nm_pasien || '').trim()}
+      />
     </Tabs>
   );
 };
