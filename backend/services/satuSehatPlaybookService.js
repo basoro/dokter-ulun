@@ -638,6 +638,17 @@ class SatuSehatPlaybookService {
       }
     }
 
+    // Keluhan Utama (3a): ambil dari pemeriksaan_ranap bila rawat inap, else pemeriksaan_ralan.
+    const isRawatInap = /ranap|inap/i.test(String(visit.status_lanjut ?? ''));
+    const keluhanTable = isRawatInap ? 'pemeriksaan_ranap' : 'pemeriksaan_ralan';
+    const keluhanRows = await safeQuery(
+      `SELECT tgl_perawatan, jam_rawat, keluhan FROM ${keluhanTable}
+       WHERE no_rawat = ? AND TRIM(COALESCE(keluhan, '')) <> ''
+       ORDER BY tgl_perawatan DESC, jam_rawat DESC LIMIT 1`,
+      [nomor]
+    );
+    const keluhanRow = keluhanRows?.[0] || null;
+
     const remainingTypeCounts = { ...sentTypeCounts };
     const built = [];
     for (const step of STEPS) {
@@ -840,6 +851,16 @@ class SatuSehatPlaybookService {
           row.lock_reason = '';
           row.can_send = false;
         }
+      }
+
+      // Keluhan Utama (3a): tampilkan keluhan dari pemeriksaan_ralan / pemeriksaan_ranap.
+      if (step.id === 'asesmen.kondisi') {
+        row.keluhan_utama = {
+          source: keluhanTable,
+          keluhan: String(keluhanRow?.keluhan ?? '').trim(),
+          tgl_perawatan: toDateStr(keluhanRow?.tgl_perawatan),
+          jam_rawat: String(keluhanRow?.jam_rawat ?? '')
+        };
       }
 
       // Masuk Ruang Pemeriksaan (2b): kartu "Kunjungan berjalan" dari Encounter SATUSEHAT.

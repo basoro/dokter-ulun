@@ -71,6 +71,12 @@ interface BoardStep {
   last_message: string;
   last_at: string;
   encounter_id?: string;
+  keluhan_utama?: {
+    source?: string;
+    keluhan?: string;
+    tgl_perawatan?: string;
+    jam_rawat?: string;
+  };
   encounter_summary?: {
     ok: boolean;
     id?: string;
@@ -417,13 +423,17 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">{step.desc}</div>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {step.ref_id ? (
-                          <>ID: <code>{step.ref_id}</code></>
-                        ) : (
-                          step.counts_text
-                        )}
-                      </div>
+                      {!(step.counts_text === 'Tidak ada data pada kunjungan ini' && (
+                        step.keluhan_utama?.keluhan || step.visit_detail || step.encounter_summary?.ok
+                      )) && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {step.ref_id ? (
+                            <>ID: <code>{step.ref_id}</code></>
+                          ) : (
+                            step.counts_text
+                          )}
+                        </div>
+                      )}
                       {step.lock_reason && (
                         <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                           {step.lock_reason}
@@ -450,6 +460,20 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                             {renderKv('Status Bayar', step.visit_detail.status_bayar)}
                           </div>
                           {renderKv('Encounter', step.encounter_id ? `Encounter/${step.encounter_id}` : 'belum ada')}
+                        </div>
+                      )}
+                      {step.id === 'asesmen.kondisi' && step.keluhan_utama && (
+                        <div className="mt-2 rounded-md border bg-muted/30 p-2 text-xs">
+                          {step.keluhan_utama.tgl_perawatan && (
+                            <div className="mb-1 text-[11px] text-muted-foreground">
+                              {`${step.keluhan_utama.tgl_perawatan} ${step.keluhan_utama.jam_rawat || ''}`.trim()}
+                            </div>
+                          )}
+                          {step.keluhan_utama.keluhan ? (
+                            <div className="whitespace-pre-wrap text-sm">{step.keluhan_utama.keluhan}</div>
+                          ) : (
+                            <div className="text-muted-foreground">Belum ada data keluhan.</div>
+                          )}
                         </div>
                       )}
                       {step.id === 'pembukaan.ruang_pemeriksaan' && step.encounter_summary && (
