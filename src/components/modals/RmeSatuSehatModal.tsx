@@ -85,6 +85,46 @@ interface BoardStep {
       values?: Record<string, string>;
     }>;
   };
+  lab_permintaan?: {
+    items?: Array<{
+      noorder?: string;
+      tgl_permintaan?: string;
+      jam_permintaan?: string;
+      tgl_sampel?: string;
+      jam_sampel?: string;
+      tgl_hasil?: string;
+      jam_hasil?: string;
+      dokter_perujuk?: string;
+      status?: string;
+      kategori?: string;
+      items?: Array<{ kd_jenis_prw?: string; nm_perawatan?: string; stts_bayar?: string }>;
+    }>;
+  };
+  lab_spesimen?: {
+    items?: Array<{
+      noorder?: string;
+      tgl_sampel?: string;
+      jam_sampel?: string;
+      kategori?: string;
+      items?: Array<{ kd_jenis_prw?: string; nm_perawatan?: string; stts_bayar?: string }>;
+    }>;
+  };
+  lab_hasil?: {
+    groups?: Array<{
+      kd_jenis_prw?: string;
+      nm_perawatan?: string;
+      tgl_periksa?: string;
+      jam?: string;
+      status?: string;
+      details?: Array<{
+        nama?: string;
+        nilai?: string;
+        satuan?: string;
+        nilai_rujukan?: string;
+        keterangan?: string;
+      }>;
+    }>;
+  };
   encounter_summary?: {
     ok: boolean;
     id?: string;
@@ -432,7 +472,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">{step.desc}</div>
                       {!(step.counts_text === 'Tidak ada data pada kunjungan ini' && (
-                        step.keluhan_utama?.keluhan || step.pemeriksaan_fisik?.items?.length || step.visit_detail || step.encounter_summary?.ok
+                        step.keluhan_utama?.keluhan || step.pemeriksaan_fisik?.items?.length || step.lab_permintaan?.items?.length || step.lab_spesimen?.items?.length || step.lab_hasil?.groups?.length || step.visit_detail || step.encounter_summary?.ok
                       )) && (
                         <div className="mt-1 text-xs text-muted-foreground">
                           {step.ref_id ? (
@@ -512,6 +552,122 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                           ) : (
                             <div className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
                               Belum ada data pemeriksaan fisik.
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {step.id === 'penunjang.lab_permintaan' && step.lab_permintaan && (
+                        <div className="mt-2 space-y-2">
+                          {step.lab_permintaan.items?.length ? (
+                            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                              {step.lab_permintaan.items.map((order, idx) => (
+                                <div key={idx} className="rounded-md border bg-muted/30 p-2 text-xs">
+                                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {`${order.tgl_permintaan || ''} ${order.jam_permintaan || ''}`.trim()}
+                                    </span>
+                                    <code className="rounded bg-muted px-1.5 py-0.5">{order.noorder}</code>
+                                  </div>
+                                  <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                                    {renderKv('Dokter Perujuk', order.dokter_perujuk)}
+                                    {renderKv('Status', order.status)}
+                                    {renderKv('Kategori', order.kategori)}
+                                    {renderKv('Sampel', `${order.tgl_sampel || ''} ${order.jam_sampel || ''}`.trim())}
+                                    {renderKv('Hasil', `${order.tgl_hasil || ''} ${order.jam_hasil || ''}`.trim())}
+                                  </div>
+                                  {order.items?.length ? (
+                                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                      {order.items.map((it, i) => (
+                                        <li key={i}>{it.nm_perawatan || it.kd_jenis_prw}</li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+                              Belum ada data permintaan laboratorium.
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {step.id === 'penunjang.lab_spesimen' && step.lab_spesimen && (
+                        <div className="mt-2 space-y-2">
+                          {step.lab_spesimen.items?.length ? (
+                            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                              {step.lab_spesimen.items.map((sp, idx) => (
+                                <div key={idx} className="rounded-md border bg-muted/30 p-2 text-xs">
+                                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {`${sp.tgl_sampel || ''} ${sp.jam_sampel || ''}`.trim()}
+                                    </span>
+                                    <code className="rounded bg-muted px-1.5 py-0.5">{sp.noorder}</code>
+                                  </div>
+                                  {renderKv('Kategori', sp.kategori)}
+                                  {sp.items?.length ? (
+                                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                      {sp.items.map((it, i) => (
+                                        <li key={i}>{it.nm_perawatan || it.kd_jenis_prw}</li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+                              Belum ada data spesimen laboratorium.
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {step.id === 'penunjang.lab_hasil' && step.lab_hasil && (
+                        <div className="mt-2 space-y-2">
+                          {step.lab_hasil.groups?.length ? (
+                            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                              {step.lab_hasil.groups.map((g, idx) => (
+                                <div key={idx} className="rounded-md border bg-muted/30 p-2 text-xs">
+                                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-sm font-semibold">{g.nm_perawatan || g.kd_jenis_prw}</span>
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {`${g.tgl_periksa || ''} ${g.jam || ''}`.trim()}
+                                    </span>
+                                  </div>
+                                  {g.details?.length ? (
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-left text-xs">
+                                        <thead className="text-muted-foreground">
+                                          <tr>
+                                            <th className="py-0.5 pr-2 font-semibold">Pemeriksaan</th>
+                                            <th className="py-0.5 pr-2 font-semibold">Hasil</th>
+                                            <th className="py-0.5 pr-2 font-semibold">Rujukan</th>
+                                            <th className="py-0.5 font-semibold">Keterangan</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {g.details.map((d, i) => (
+                                            <tr key={i} className="border-t">
+                                              <td className="py-0.5 pr-2">{d.nama || '-'}</td>
+                                              <td className="py-0.5 pr-2 font-semibold">
+                                                {d.nilai ? `${d.nilai}${d.satuan ? ` ${d.satuan}` : ''}` : '-'}
+                                              </td>
+                                              <td className="py-0.5 pr-2">{d.nilai_rujukan || '-'}</td>
+                                              <td className="py-0.5">{d.keterangan || '-'}</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  ) : (
+                                    <div className="text-muted-foreground">Belum ada nilai hasil.</div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+                              Belum ada data hasil laboratorium.
                             </div>
                           )}
                         </div>

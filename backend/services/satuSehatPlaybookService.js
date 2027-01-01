@@ -99,12 +99,19 @@ const safeQuery = async (sql, params = []) => {
 const toDateStr = (value) => {
   if (!value) return '';
   if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
     const y = value.getFullYear();
     const m = String(value.getMonth() + 1).padStart(2, '0');
     const d = String(value.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   }
   return String(value);
+};
+
+const labDate = (value) => {
+  const s = toDateStr(value);
+  if (!s || s.startsWith('0000') || Number(s.slice(0, 4)) < 1900) return '';
+  return s;
 };
 
 const shortId = (value) => {
@@ -677,6 +684,97 @@ class SatuSehatPlaybookService {
       };
     });
 
+    // Laboratorium (10.2 ServiceRequest): header permintaan_lab + item permintaan_pemeriksaan_lab.
+    const labOrderRows = await safeQuery(
+      `SELECT noorder, tgl_permintaan, jam_permintaan, tgl_sampel, jam_sampel, tgl_hasil, jam_hasil,
+              dokter_perujuk, status, kategori
+       FROM permintaan_lab WHERE no_rawat = ?
+       ORDER BY tgl_permintaan DESC, jam_permintaan DESC, noorder DESC`,
+      [nomor]
+    );
+    const labItemRows = await safeQuery(
+      `SELECT pp.noorder, pp.kd_jenis_prw, pp.stts_bayar, j.nm_perawatan
+       FROM permintaan_pemeriksaan_lab pp
+       INNER JOIN permintaan_lab pl ON pl.noorder = pp.noorder
+       LEFT JOIN jns_perawatan_lab j ON j.kd_jenis_prw = pp.kd_jenis_prw
+       WHERE pl.no_rawat = ?`,
+      [nomor]
+    );
+    const labItemsByOrder = {};
+    for (const it of labItemRows || []) {
+      const key = String(it.noorder ?? '');
+      if (!labItemsByOrder[key]) labItemsByOrder[key] = [];
+      labItemsByOrder[key].push({
+        kd_jenis_prw: String(it.kd_jenis_prw ?? ''),
+        nm_perawatan: String(it.nm_perawatan ?? ''),
+        stts_bayar: String(it.stts_bayar ?? '')
+      });
+    }
+    const labRequests = (labOrderRows || []).map((o) => ({
+      noorder: String(o.noorder ?? ''),
+      tgl_permintaan: labDate(o.tgl_permintaan),
+      jam_permintaan: String(o.jam_permintaan ?? ''),
+      tgl_sampel: labDate(o.tgl_sampel),
+      jam_sampel: String(o.jam_sampel ?? ''),
+      tgl_hasil: labDate(o.tgl_hasil),
+      jam_hasil: String(o.jam_hasil ?? ''),
+      dokter_perujuk: String(o.dokter_perujuk ?? ''),
+      status: String(o.status ?? ''),
+      kategori: String(o.kategori ?? ''),
+      items: labItemsByOrder[String(o.noorder ?? '')] || []
+    }));
+
+    // Laboratorium (10.3 Specimen): waktu sampel dari permintaan_lab.
+    const labSpecimens = labRequests
+      .filter((o) => o.tgl_sampel || (o.jam_sampel && o.jam_sampel !== '00:00:00'))
+      .map((o) => ({
+        noorder: o.noorder,
+        tgl_sampel: o.tgl_sampel,
+        jam_sampel: o.jam_sampel,
+        kategori: o.kategori,
+        items: o.items
+      }));
+
+    // Laboratorium (10.4 Observation): periksa_lab + detail_periksa_lab + template_laboratorium.
+    const labResultRows = await safeQuery(
+      `SELECT p.kd_jenis_prw, p.tgl_periksa, p.jam, p.status, j.nm_perawatan,
+              d.id_template, d.nilai, d.nilai_rujukan, d.keterangan, t.Pemeriksaan, t.satuan
+       FROM periksa_lab p
+       LEFT JOIN jns_perawatan_lab j ON j.kd_jenis_prw = p.kd_jenis_prw
+       LEFT JOIN detail_periksa_lab d
+         ON d.no_rawat = p.no_rawat AND d.kd_jenis_prw = p.kd_jenis_prw
+         AND d.tgl_periksa = p.tgl_periksa AND d.jam = p.jam
+       LEFT JOIN template_laboratorium t ON t.id_template = d.id_template
+       WHERE p.no_rawat = ?
+       ORDER BY p.tgl_periksa DESC, p.jam DESC, t.urut ASC, d.id_template ASC`,
+      [nomor]
+    );
+    const labResultGroups = [];
+    const labGroupIndex = {};
+    for (const r of labResultRows || []) {
+      const key = `${r.kd_jenis_prw}|${toDateStr(r.tgl_periksa)}|${r.jam}`;
+      if (!(key in labGroupIndex)) {
+        labGroupIndex[key] = labResultGroups.length;
+        labResultGroups.push({
+          kd_jenis_prw: String(r.kd_jenis_prw ?? ''),
+          nm_perawatan: String(r.nm_perawatan ?? ''),
+          tgl_periksa: labDate(r.tgl_periksa),
+          jam: String(r.jam ?? ''),
+          status: String(r.status ?? ''),
+          details: []
+        });
+      }
+      if (r.id_template != null || String(r.nilai ?? '').trim()) {
+        labResultGroups[labGroupIndex[key]].details.push({
+          nama: String(r.Pemeriksaan ?? ''),
+          nilai: String(r.nilai ?? '').trim(),
+          satuan: String(r.satuan ?? ''),
+          nilai_rujukan: String(r.nilai_rujukan ?? '').trim(),
+          keterangan: String(r.keterangan ?? '').trim()
+        });
+      }
+    }
+
     const remainingTypeCounts = { ...sentTypeCounts };
     const built = [];
     for (const step of STEPS) {
@@ -897,6 +995,17 @@ class SatuSehatPlaybookService {
           source: keluhanTable,
           items: fisikItems
         };
+      }
+
+      // Laboratorium (10.2, 10.3, 10.4): tampilkan data dari tabel laboratorium.
+      if (step.id === 'penunjang.lab_permintaan') {
+        row.lab_permintaan = { items: labRequests };
+      }
+      if (step.id === 'penunjang.lab_spesimen') {
+        row.lab_spesimen = { items: labSpecimens };
+      }
+      if (step.id === 'penunjang.lab_hasil') {
+        row.lab_hasil = { groups: labResultGroups };
       }
 
       // Masuk Ruang Pemeriksaan (2b): kartu "Kunjungan berjalan" dari Encounter SATUSEHAT.
