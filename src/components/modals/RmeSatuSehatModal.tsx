@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ChevronDown, Clock, HeartPulse, Loader2, MapPin, RefreshCw, Network } from 'lucide-react';
+import { Braces, Check, ChevronDown, Clock, Copy, HeartPulse, Loader2, MapPin, RefreshCw, Network } from 'lucide-react';
 import { API_URLS } from '@/config/api';
 
 interface RmeSatuSehatModalProps {
@@ -205,6 +205,107 @@ const badgeClass = (badge: string) => {
   }
 };
 
+const JsonNode: React.FC<{ label?: string; isIndex?: boolean; value: unknown; depth: number }> = ({ label, isIndex, value, depth }) => {
+  const isObject = value !== null && typeof value === 'object';
+  const [open, setOpen] = useState(depth < 2);
+
+  if (!isObject) {
+    let valueClass = 'text-emerald-700 dark:text-emerald-400';
+    if (typeof value === 'number') valueClass = 'text-sky-700 dark:text-sky-400';
+    else if (typeof value === 'boolean') valueClass = 'text-purple-700 dark:text-purple-400';
+    else if (value === null) valueClass = 'text-muted-foreground';
+    return (
+      <div className="whitespace-pre-wrap break-all pl-4 font-mono text-xs leading-5">
+        {label !== undefined && (
+          <>
+            <span className="text-amber-700 dark:text-amber-400">{isIndex ? label : `"${label}"`}</span>
+            <span className="text-muted-foreground">: </span>
+          </>
+        )}
+        <span className={valueClass}>
+          {typeof value === 'string' ? `"${value}"` : String(value)}
+        </span>
+      </div>
+    );
+  }
+
+  const isArray = Array.isArray(value);
+  const entries: Array<[string, unknown]> = isArray
+    ? (value as unknown[]).map((item, index) => [String(index), item])
+    : Object.entries(value as Record<string, unknown>);
+  const openBracket = isArray ? '[' : '{';
+  const closeBracket = isArray ? ']' : '}';
+
+  return (
+    <div className="font-mono text-xs leading-5">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex items-center gap-1 text-left hover:bg-muted/60"
+      >
+        <ChevronDown className={`h-3 w-3 shrink-0 text-muted-foreground transition-transform ${open ? '' : '-rotate-90'}`} />
+        {label !== undefined && (
+          <>
+            <span className="text-amber-700 dark:text-amber-400">{isIndex ? label : `"${label}"`}</span>
+            <span className="text-muted-foreground">: </span>
+          </>
+        )}
+        <span className="text-muted-foreground">
+          {open ? openBracket : `${openBracket}… ${entries.length} ${closeBracket}`}
+        </span>
+      </button>
+      {open && (
+        <div className="ml-2 border-l pl-2">
+          {entries.map(([key, item]) => (
+            <JsonNode key={key} label={key} isIndex={isArray} value={item} depth={depth + 1} />
+          ))}
+          <div className="pl-4 text-muted-foreground">{closeBracket}</div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const JsonViewer: React.FC<{ title: string; data: unknown }> = ({ title, data }) => {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border">
+      <div className="flex items-center justify-between gap-2 bg-muted/40 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          className="flex items-center gap-2 text-sm font-semibold"
+        >
+          <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? '' : '-rotate-90'}`} />
+          <Braces className="h-4 w-4 text-muted-foreground" />
+          {title}
+        </button>
+        <Button type="button" variant="outline" size="sm" onClick={() => { void handleCopy(); }}>
+          {copied ? <Check className="mr-1.5 h-3.5 w-3.5" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}
+          {copied ? 'Tersalin' : 'Salin JSON'}
+        </Button>
+      </div>
+      {open && (
+        <div className="max-h-96 overflow-auto bg-card p-3">
+          <JsonNode value={data} depth={0} />
+        </div>
+      )}
+    </div>
+  );
+};
+
 const renderKv = (label: string, value?: string) => {
   if (!value) return null;
   return (
@@ -299,7 +400,12 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
       return <p className="py-6 text-sm text-muted-foreground">Belum ada data.</p>;
     }
     if (ermData.status !== 'success') {
-      return <Alert variant="destructive"><AlertDescription>{ermData.message || 'Gagal memuat ERM SATUSEHAT.'}</AlertDescription></Alert>;
+      return (
+        <div className="space-y-3">
+          <Alert variant="destructive"><AlertDescription>{ermData.message || 'Gagal memuat ERM SATUSEHAT.'}</AlertDescription></Alert>
+          <JsonViewer title="JSON Respon Fetch by Encounter" data={ermData} />
+        </div>
+      );
     }
 
     const enc = ermData.encounter || {};
@@ -379,6 +485,8 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
             <AlertDescription>Belum ada resource klinis yang terhubung ke Encounter ini di SATUSEHAT.</AlertDescription>
           </Alert>
         )}
+
+        <JsonViewer title="JSON Respon Fetch by Encounter" data={ermData} />
       </div>
     );
   };
