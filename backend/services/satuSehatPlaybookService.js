@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import db from '../config/database.js';
 import SatuSehatRmeService from './satuSehatRmeService.js';
 
@@ -369,7 +370,573 @@ const summarizeResource = (res, type) => {
   return item;
 };
 
+const LOINC = 'http://loinc.org';
+const KEMKES = 'http://terminology.kemkes.go.id';
+
+const RESUME_OMITTED = {
+  'penunjang.kehamilan': 'Status Kehamilan',
+  'penunjang.kontras': 'Alergi Bahan Kontras',
+  'penunjang.rad_dicom': 'Citra DICOM (ImagingStudy)'
+};
+
+const RESUME_ROW_DEFS = {
+  'anamnesis.keluhan_utama': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Keluhan Utama', system: LOINC, code: '10154-3', display: 'Chief complaint Narrative - Reported' },
+  'anamnesis.keluhan_penyerta': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Keluhan Penyerta', system: LOINC, code: '11450-4', display: 'Problem list - Reported' },
+  'anamnesis.riwayat_alergi': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Riwayat Alergi', system: LOINC, code: '48765-2', display: 'Allergies' },
+  'anamnesis.riwayat_terdahulu': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Riwayat Penyakit Pribadi Terdahulu', system: LOINC, code: '11348-0', display: 'History of Past illness Narrative' },
+  'anamnesis.riwayat_sekarang': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Riwayat Penyakit Pribadi Sekarang', system: LOINC, code: '10164-2', display: 'History of Present illness Narrative' },
+  'anamnesis.riwayat_keluarga': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Riwayat Penyakit Keluarga', system: LOINC, code: '10157-6', display: 'History of family member diseases Narrative' },
+  'anamnesis.riwayat_pengobatan': { group: 'Anamnesis', group_system: KEMKES, group_code: 'TK000003', group_display: 'Anamnesis', title: 'Riwayat Pengobatan', system: LOINC, code: '10160-0', display: 'History of Medication use Narrative' },
+  'fisik.tanda_vital': { group: 'Pemeriksaan Fisik', group_system: KEMKES, group_code: 'TK000007', group_display: 'Pemeriksaan Fisik', title: 'Tanda Vital', system: LOINC, code: '8716-3', display: 'Vital signs' },
+  'fisik.head_to_toe': { group: 'Pemeriksaan Fisik', group_system: KEMKES, group_code: 'TK000007', group_display: 'Pemeriksaan Fisik', title: 'Pemeriksaan Fisik Head to Toe', system: LOINC, code: '10187-3', display: 'Review of systems Narrative - Reported' },
+  fungsional: { group: '', title: 'Pemeriksaan Fungsional', system: LOINC, code: '47420-5', display: 'Functional status assessment note' },
+  perencanaan: { group: '', title: 'Perencanaan Perawatan', system: LOINC, code: '18776-5', display: 'Plan of care note' },
+  'penunjang.lab': { group: 'Pemeriksaan Penunjang', group_system: KEMKES, group_code: 'TK000009', group_display: 'Pemeriksaan Penunjang', title: 'Hasil Pemeriksaan Laboratorium', system: LOINC, code: '11502-2', display: 'Laboratory report' },
+  'penunjang.rad': { group: 'Pemeriksaan Penunjang', group_system: KEMKES, group_code: 'TK000009', group_display: 'Pemeriksaan Penunjang', title: 'Hasil Pemeriksaan Radiologi', system: LOINC, code: '18782-3', display: 'Radiology Study observation (narrative)' },
+  'diagnosis.akhir': { group: 'Diagnosis', group_system: KEMKES, group_code: 'TK000004', group_display: 'Diagnosis', title: 'Diagnosis Akhir', system: LOINC, code: '78375-3', display: 'Discharge diagnosis Narrative' },
+  tindakan: { group: '', title: 'Tindakan/Prosedur Medis', system: KEMKES, code: 'TK000005', display: 'Tindakan/Prosedur Medis' },
+  'farmasi.obat_kunjungan': { group: 'Farmasi', group_system: KEMKES, group_code: 'TK000013', group_display: 'Farmasi', title: 'Obat Saat Kunjungan', system: LOINC, code: '42346-7', display: 'Medications on admission (narrative)' },
+  'diet.rekomendasi': { group: '', title: 'Rekomendasi Diet', system: LOINC, code: '42344-2', display: 'Discharge diet (narrative)' },
+  edukasi: { group: '', title: 'Edukasi', system: LOINC, code: '34895-3', display: 'Education note' },
+  kondisi_keluar: { group: '', title: 'Kondisi Saat Meninggalkan Rumah Sakit', system: LOINC, code: '10184-0', display: 'Hospital discharge physical findings Narrative' },
+  rtl: { group: '', title: 'Rencana Tindak Lanjut', system: LOINC, code: '8653-8', display: 'Hospital Discharge instructions' },
+  perjalanan_kunjungan: { group: '', title: 'Perjalanan Kunjungan Pasien', system: LOINC, code: '8648-8', display: 'Hospital course Narrative' },
+  'farmasi.obat_pulang': { group: 'Farmasi', group_system: KEMKES, group_code: 'TK000013', group_display: 'Farmasi', title: 'Obat Pulang', system: LOINC, code: '75311-1', display: 'Discharge medications Narrative' }
+};
+
+const RESUME_STEP_TARGETS = {
+  'asesmen.kondisi': ['anamnesis.keluhan_utama'],
+  'asesmen.keluhan_penyerta': ['anamnesis.keluhan_penyerta'],
+  'asesmen.alergi': ['anamnesis.riwayat_alergi'],
+  'asesmen.riwayat_penyakit_keluarga': ['anamnesis.riwayat_keluarga'],
+  'asesmen.riwayat_pengobatan': ['anamnesis.riwayat_pengobatan'],
+  'asesmen.fungsional': ['fungsional'],
+  'asesmen.perjalanan_penyakit': ['perencanaan'],
+  'asesmen.tujuan': ['perencanaan'],
+  'asesmen.tujuan_progres': ['perencanaan'],
+  'asesmen.rencana_rawat': ['perencanaan'],
+  'asesmen.instruksi_medik': ['perencanaan'],
+  'penunjang.puasa': ['penunjang.lab'],
+  'penunjang.lab_permintaan': ['penunjang.lab'],
+  'penunjang.lab_spesimen': ['penunjang.lab'],
+  'penunjang.lab_hasil': ['penunjang.lab'],
+  'penunjang.lab_laporan': ['penunjang.lab'],
+  'penunjang.rad_permintaan': ['penunjang.rad'],
+  'penunjang.rad_bacaan': ['penunjang.rad'],
+  'penunjang.rad_kesan': ['penunjang.rad'],
+  'keputusan.impresi': ['diagnosis.akhir'],
+  'keputusan.diagnosis': ['diagnosis.akhir'],
+  'keputusan.risiko': ['diagnosis.akhir'],
+  'keputusan.tindakan_permintaan': ['tindakan'],
+  'keputusan.tindakan': ['tindakan'],
+  'keputusan.tindakan_hasil': ['tindakan'],
+  'terapi.obat': ['farmasi.obat_kunjungan'],
+  'terapi.pengeluaran_obat': ['farmasi.obat_kunjungan'],
+  'terapi.diet': ['diet.rekomendasi'],
+  'terapi.edukasi': ['edukasi'],
+  'penutupan.prognosis': ['kondisi_keluar'],
+  'penutupan.kondisi_keluar': ['kondisi_keluar'],
+  'penutupan.rencana_tindak_lanjut': ['rtl'],
+  'penutupan.rujukan': ['rtl']
+};
+
+const PHYSICAL_EXAM_FIELDS = [
+  ['td_sistolik', 'TD Sistolik', 'mm[Hg]', 'number', 'vital-signs'],
+  ['td_diastolik', 'TD Diastolik', 'mm[Hg]', 'number', 'vital-signs'],
+  ['suhu_tubuh', 'Suhu Tubuh', 'Cel', 'number', 'vital-signs'],
+  ['denyut_jantung', 'Denyut Jantung', '{beats}/min', 'number', 'vital-signs'],
+  ['pernapasan', 'Pernapasan', '/min', 'number', 'vital-signs'],
+  ['tinggi_badan', 'Tinggi Badan', 'cm', 'number', 'vital-signs'],
+  ['berat_badan', 'Berat Badan', 'kg', 'number', 'vital-signs'],
+  ['luas_permukaan_tubuh', 'Luas Permukaan Tubuh', 'm2', 'number', 'vital-signs'],
+  ['tingkat_kesadaran', 'Tingkat Kesadaran', '', 'radio', 'vital-signs'],
+  ['kepala', 'Kepala', '', 'textarea', 'exam'],
+  ['mata', 'Mata', '', 'textarea', 'exam'],
+  ['telinga', 'Telinga', '', 'textarea', 'exam'],
+  ['hidung', 'Hidung', '', 'textarea', 'exam'],
+  ['rambut', 'Rambut', '', 'textarea', 'exam'],
+  ['bibir', 'Bibir', '', 'textarea', 'exam'],
+  ['gigi_geligi', 'Gigi Geligi', '', 'textarea', 'exam'],
+  ['lidah', 'Lidah', '', 'textarea', 'exam'],
+  ['langit_langit', 'Langit-langit', '', 'textarea', 'exam'],
+  ['leher', 'Leher', '', 'textarea', 'exam'],
+  ['tenggorokan', 'Tenggorokan', '', 'textarea', 'exam'],
+  ['tonsil', 'Tonsil', '', 'textarea', 'exam'],
+  ['dada', 'Dada', '', 'textarea', 'exam'],
+  ['payudara', 'Payudara', '', 'textarea', 'exam'],
+  ['punggung', 'Punggung', '', 'textarea', 'exam'],
+  ['perut', 'Perut', '', 'textarea', 'exam'],
+  ['genital', 'Genital', '', 'textarea', 'exam'],
+  ['anus_dubur', 'Anus / Dubur', '', 'textarea', 'exam'],
+  ['lengan_atas', 'Lengan Atas', '', 'textarea', 'exam'],
+  ['lengan_bawah', 'Lengan Bawah', '', 'textarea', 'exam'],
+  ['jari_tangan', 'Jari Tangan', '', 'textarea', 'exam'],
+  ['kuku_tangan', 'Kuku Tangan', '', 'textarea', 'exam'],
+  ['persendian_tangan', 'Persendian Tangan', '', 'textarea', 'exam'],
+  ['tungkai_atas', 'Tungkai Atas', '', 'textarea', 'exam'],
+  ['tungkai_bawah', 'Tungkai Bawah', '', 'textarea', 'exam'],
+  ['jari_kaki', 'Jari Kaki', '', 'textarea', 'exam'],
+  ['kuku_kaki', 'Kuku Kaki', '', 'textarea', 'exam'],
+  ['persendian_kaki', 'Persendian Kaki', '', 'textarea', 'exam']
+];
+
+const cleanResumeRef = (raw) => {
+  let text = String(raw ?? '').trim();
+  if (!text) return '';
+  text = text.replace(/\s+\(.*$/, '');
+  const match = text.match(/^([A-Za-z]+)\/([A-Za-z0-9-]+)$/);
+  return match ? `${match[1]}/${match[2]}` : '';
+};
+
+const maskPatientName = (name) => {
+  const clean = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (!clean) return '';
+  return clean.split(' ').map((part) => {
+    const chars = Array.from(part);
+    return `${chars.length <= 2 ? chars.slice(0, 1).join('') : chars.slice(0, 2).join('')}**`;
+  }).join(' ');
+};
+
+const escapeHtml = (text) => String(text ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+const shortMonthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const formatDateTimeShort = (value) => {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())} ${shortMonthNames[d.getMonth()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatVisitDateTime = (dateStr, jam) => {
+  const base = String(dateStr ?? '').trim();
+  if (!base) return '';
+  const d = new Date(`${base}T${String(jam ?? '').trim() || '00:00:00'}`);
+  if (Number.isNaN(d.getTime())) return base;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())} ${shortMonthNames[d.getMonth()]} ${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const pickScalar = (payload, keys) => {
+  for (const key of keys) {
+    const value = payload?.[key];
+    if (value !== undefined && value !== null && typeof value !== 'object' && String(value).trim() !== '') {
+      return String(value).trim();
+    }
+  }
+  return '';
+};
+
+const resumeRecordPreview = (step, payload) => {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  switch (String(step)) {
+    case 'asesmen.kondisi':
+    case 'asesmen.keluhan_penyerta': {
+      let text = pickScalar(p, ['complaint_display', 'condition_display']);
+      if (!text && Array.isArray(p.diagnoses) && p.diagnoses.length) {
+        const first = p.diagnoses[0];
+        if (first && typeof first === 'object') {
+          text = String(first.display ?? first.diagnosis_display ?? '').trim();
+        }
+      }
+      return text;
+    }
+    case 'asesmen.alergi':
+      return pickScalar(p, ['display', 'code']);
+    case 'asesmen.riwayat_penyakit_pribadi':
+    case 'asesmen.riwayat_penyakit_keluarga':
+      return pickScalar(p, ['condition_display', 'condition_code']);
+    case 'asesmen.riwayat_pengobatan':
+      return pickScalar(p, ['medication_display', 'medication_code']);
+    case 'asesmen.fungsional':
+      return pickScalar(p, ['functional_display', 'functional_code']);
+    case 'asesmen.perjalanan_penyakit':
+    case 'penutupan.prognosis':
+      return pickScalar(p, ['summary', 'description']);
+    case 'asesmen.tujuan':
+    case 'asesmen.tujuan_progres':
+    case 'asesmen.rencana_rawat':
+    case 'asesmen.instruksi_medik':
+      return pickScalar(p, ['description', 'progress']);
+    case 'penunjang.puasa': {
+      const status = pickScalar(p, ['puasa_status']);
+      if (status === 'berpuasa') return 'Berpuasa';
+      if (status === 'tidak_berpuasa') return 'Tidak Berpuasa';
+      return pickScalar(p, ['note']);
+    }
+    case 'penunjang.lab_permintaan':
+    case 'penunjang.rad_permintaan':
+    case 'penunjang.lab_hasil': {
+      const name = pickScalar(p, ['nama_pemeriksaan']);
+      const display = pickScalar(p, ['loinc_display', 'kptl_display']);
+      if (name && display && name !== display) return `${name}, ${display}`;
+      return name || display;
+    }
+    case 'penunjang.lab_spesimen':
+      return pickScalar(p, ['type_text', 'request_display', 'note']);
+    case 'penunjang.lab_laporan':
+    case 'penunjang.rad_kesan':
+      return pickScalar(p, ['nama_pemeriksaan', 'loinc_display', 'conclusion']);
+    case 'penunjang.rad_bacaan':
+      return pickScalar(p, ['loinc_display', 'display', 'value_text', 'note']);
+    case 'keputusan.impresi':
+      return pickScalar(p, ['summary', 'description']);
+    case 'keputusan.diagnosis':
+    case 'penutupan.kondisi_keluar':
+      return pickScalar(p, ['condition_display', 'complaint_display', 'diagnosis_display', 'display']);
+    case 'keputusan.risiko':
+      return pickScalar(p, ['display', 'description', 'mitigation']);
+    case 'keputusan.tindakan':
+    case 'keputusan.tindakan_permintaan':
+    case 'keputusan.tindakan_hasil':
+    case 'terapi.edukasi':
+      return pickScalar(p, ['nama_tindakan', 'display', 'description', 'nama_pemeriksaan', 'note']);
+    case 'terapi.obat':
+    case 'terapi.pengeluaran_obat':
+      return pickScalar(p, ['medication_display', 'nama_obat', 'nama_brng', 'display']);
+    case 'terapi.diet':
+      return pickScalar(p, ['nama_diet', 'description', 'display', 'catatan']);
+    case 'penutupan.rencana_tindak_lanjut':
+    case 'penutupan.rujukan':
+      return pickScalar(p, ['display', 'nama_pemeriksaan', 'tujuan', 'note']);
+    default:
+      return pickScalar(p, ['complaint_display', 'condition_display', 'medication_display', 'functional_display', 'nama_pemeriksaan', 'loinc_display', 'display', 'description', 'summary', 'conclusion', 'nama', 'note', 'keterangan']);
+  }
+};
+
+const resumeDisplayRows = (rows) => {
+  const out = [];
+  for (const [key, row] of Object.entries(rows || {})) {
+    const items = Array.isArray(row?.items) ? row.items : [];
+    if (!items.length) continue;
+    const def = row?.def || {};
+    const group = String(def.group ?? '').trim();
+    const title = String(def.title ?? key);
+    let preview = items.slice(0, 3).join(', ');
+    if (items.length > 3) preview += ' ...';
+    out.push({
+      key,
+      path: group ? `${group} › ${title}` : title,
+      preview,
+      count: items.length,
+      items,
+      refs: [...new Set((row?.refs || []).filter(Boolean))],
+      def
+    });
+  }
+  return out;
+};
+
+const buildResumeCompositionResource = (ctx, title, documentDate, rows) => {
+  const patientId = String(ctx?.patient_id ?? '').trim();
+  const practitionerId = String(ctx?.practitioner_id ?? '').trim();
+  const encounterId = String(ctx?.encounter_id ?? '').trim();
+  const orgId = String(ctx?.organization_id ?? '').trim();
+  const parsedDate = new Date(documentDate);
+  const date = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+  const narrative = (lines) => ({
+    status: 'generated',
+    div: `<div xmlns="http://www.w3.org/1999/xhtml">${(Array.isArray(lines) ? lines : []).map((line) => escapeHtml(line)).join('<br/>')}</div>`
+  });
+  const displayRows = resumeDisplayRows(rows);
+  const ordered = [];
+  const groups = {};
+  for (const row of displayRows) {
+    const def = row.def || {};
+    const section = {
+      title: String(def.title ?? ''),
+      code: { coding: [{
+        system: String(def.system ?? LOINC),
+        code: String(def.code ?? ''),
+        display: String(def.display ?? '')
+      }] },
+      text: narrative(row.items || [])
+    };
+    const entry = (row.refs || []).map((ref) => ({ reference: String(ref) }));
+    if (entry.length) section.entry = entry;
+    const group = String(def.group ?? '').trim();
+    if (!group) {
+      ordered.push(section);
+      continue;
+    }
+    if (!groups[group]) {
+      groups[group] = {
+        title: group,
+        code: { coding: [{
+          system: String(def.group_system ?? KEMKES),
+          code: String(def.group_code ?? ''),
+          display: String(def.group_display ?? group)
+        }] },
+        text: narrative([group]),
+        section: []
+      };
+      ordered.push({ __group: group });
+    }
+    groups[group].section.push(section);
+  }
+  const sections = ordered.map((item) => (item && item.__group ? groups[item.__group] : item));
+  return {
+    resourceType: 'Composition',
+    id: randomUUID(),
+    identifier: [{
+      system: `http://sys-ids.kemkes.go.id/composition/${orgId || '0'}`,
+      value: randomUUID()
+    }],
+    status: 'final',
+    type: { coding: [{
+      system: LOINC,
+      code: '88645-7',
+      display: 'Outpatient hospital Discharge summary'
+    }] },
+    category: [{ coding: [{
+      system: LOINC,
+      code: 'LP173421-1',
+      display: 'Report'
+    }] }],
+    subject: { reference: `Patient/${patientId}` },
+    encounter: { reference: `Encounter/${encounterId}` },
+    date,
+    author: [{ reference: `Practitioner/${practitionerId}` }],
+    title: String(title),
+    custodian: { reference: `Organization/${orgId}` },
+    section: sections
+  };
+};
+
+const buildResumeBundle = (composition) => ({
+  resourceType: 'Bundle',
+  type: 'transaction',
+  timestamp: new Date().toISOString(),
+  entry: [{
+    fullUrl: `urn:uuid:${composition.id}`,
+    resource: composition,
+    request: { method: 'POST', url: 'Composition' }
+  }]
+});
+
 class SatuSehatPlaybookService {
+  /**
+   * Ringkasan isi Resume Medis yang disusun langsung dari tabel SIMRS.
+   * Tidak memakai tabel mlite_satu_sehat_manual dan tidak memanggil SATUSEHAT.
+   */
+  static async buildResumeSummary(noRawat) {
+    const nomor = String(noRawat ?? '');
+    const rows = {};
+    for (const [key, def] of Object.entries(RESUME_ROW_DEFS)) {
+      rows[key] = { def, items: [], refs: [], seen: {} };
+    }
+    const omitted = { ...RESUME_OMITTED };
+    const placeholder = /^[-\s.,;]*$/;
+    const cleanText = (value) => {
+      const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+      return text && !placeholder.test(text) ? text : '';
+    };
+    const add = (key, value) => {
+      if (!rows[key]) return;
+      const text = cleanText(value);
+      if (!text || rows[key].items.includes(text)) return;
+      rows[key].items.push(text);
+    };
+
+    const visitRows = await safeQuery(
+      `SELECT status_lanjut FROM ${TABLE_VISIT} WHERE no_rawat = ? LIMIT 1`,
+      [nomor]
+    );
+    const isRanap = /ranap|inap/i.test(String(visitRows?.[0]?.status_lanjut ?? ''));
+    const examTable = isRanap ? 'pemeriksaan_ranap' : 'pemeriksaan_ralan';
+
+    const [
+      examRows, ralanResumeRows, ranapResumeRows, diagRows, procRows,
+      labRows, radRows, resepRows, pemberianRows
+    ] = await Promise.all([
+      safeQuery(
+        `SELECT * FROM ${examTable} WHERE no_rawat = ?
+         ORDER BY tgl_perawatan DESC, jam_rawat DESC LIMIT 10`,
+        [nomor]
+      ),
+      safeQuery(`SELECT * FROM resume_pasien WHERE no_rawat = ? LIMIT 1`, [nomor]),
+      safeQuery(`SELECT * FROM resume_pasien_ranap WHERE no_rawat = ? LIMIT 1`, [nomor]),
+      safeQuery(
+        `SELECT dp.kd_penyakit, py.nm_penyakit
+         FROM diagnosa_pasien dp
+         LEFT JOIN penyakit py ON py.kd_penyakit = dp.kd_penyakit
+         WHERE dp.no_rawat = ?
+         ORDER BY CAST(COALESCE(NULLIF(dp.prioritas, ''), '0') AS UNSIGNED) ASC, dp.kd_penyakit ASC
+         LIMIT 50`,
+        [nomor]
+      ),
+      safeQuery(
+        `SELECT pp.kode, icd9.deskripsi_panjang
+         FROM prosedur_pasien pp
+         LEFT JOIN icd9 ON icd9.kode = pp.kode
+         WHERE pp.no_rawat = ?
+         ORDER BY CAST(COALESCE(NULLIF(pp.prioritas, ''), '0') AS UNSIGNED) ASC, pp.kode ASC
+         LIMIT 50`,
+        [nomor]
+      ),
+      safeQuery(
+        `SELECT p.kd_jenis_prw, p.tgl_periksa, p.jam, j.nm_perawatan,
+                t.Pemeriksaan, d.nilai, t.satuan
+         FROM periksa_lab p
+         LEFT JOIN jns_perawatan_lab j ON j.kd_jenis_prw = p.kd_jenis_prw
+         LEFT JOIN detail_periksa_lab d
+           ON d.no_rawat = p.no_rawat AND d.kd_jenis_prw = p.kd_jenis_prw
+           AND d.tgl_periksa = p.tgl_periksa AND d.jam = p.jam
+         LEFT JOIN template_laboratorium t ON t.id_template = d.id_template
+         WHERE p.no_rawat = ?
+         ORDER BY p.tgl_periksa DESC, p.jam DESC, t.urut ASC, d.id_template ASC`,
+        [nomor]
+      ),
+      safeQuery(
+        `SELECT r.kd_jenis_prw, r.tgl_periksa, r.jam, j.nm_perawatan, h.hasil
+         FROM periksa_radiologi r
+         LEFT JOIN jns_perawatan_radiologi j ON j.kd_jenis_prw = r.kd_jenis_prw
+         LEFT JOIN hasil_radiologi h
+           ON h.no_rawat = r.no_rawat AND h.tgl_periksa = r.tgl_periksa AND h.jam = r.jam
+         WHERE r.no_rawat = ?
+         ORDER BY r.tgl_periksa DESC, r.jam DESC`,
+        [nomor]
+      ),
+      safeQuery(
+        `SELECT db.nama_brng, db.kode_brng FROM resep_obat ro
+         INNER JOIN resep_dokter rd ON rd.no_resep = ro.no_resep
+         LEFT JOIN databarang db ON db.kode_brng = rd.kode_brng
+         WHERE ro.no_rawat = ?`,
+        [nomor]
+      ),
+      safeQuery(
+        `SELECT db.nama_brng, db.kode_brng FROM detail_pemberian_obat dpo
+         LEFT JOIN databarang db ON db.kode_brng = dpo.kode_brng
+         WHERE dpo.no_rawat = ?`,
+        [nomor]
+      )
+    ]);
+
+    const exam = {};
+    for (const row of examRows || []) {
+      for (const [key, value] of Object.entries(row || {})) {
+        if (exam[key] === undefined) {
+          const text = cleanText(value);
+          if (text) exam[key] = text;
+        }
+      }
+    }
+    const ralan = ralanResumeRows?.[0] || {};
+    const ranap = ranapResumeRows?.[0] || {};
+    const firstText = (...values) => {
+      for (const value of values) {
+        const text = cleanText(value);
+        if (text) return text;
+      }
+      return '';
+    };
+
+    // Anamnesis
+    add('anamnesis.keluhan_utama', firstText(ranap.keluhan_utama, ralan.keluhan_utama, exam.keluhan));
+    add('anamnesis.riwayat_alergi', firstText(ranap.alergi, exam.alergi));
+
+    // Pemeriksaan Fisik
+    const vitalDefs = [
+      ['tensi', 'Tensi', ''],
+      ['suhu_tubuh', 'Suhu Tubuh', 'Cel'],
+      ['nadi', 'Nadi', '/min'],
+      ['respirasi', 'Pernapasan', '/min'],
+      ['spo2', 'SpO2', '%'],
+      ['gcs', 'GCS', ''],
+      ['berat', 'Berat Badan', 'kg'],
+      ['tinggi', 'Tinggi Badan', 'cm']
+    ];
+    for (const [key, label, unit] of vitalDefs) {
+      const value = cleanText(exam[key]);
+      if (!value) continue;
+      add('fisik.tanda_vital', `${label}: ${value}${unit ? ` ${unit}` : ''}`);
+    }
+    add('fisik.head_to_toe', firstText(exam.pemeriksaan, ranap.pemeriksaan_fisik));
+
+    // Perjalanan kunjungan
+    add('perjalanan_kunjungan', firstText(ranap.jalannya_penyakit, ralan.jalannya_penyakit));
+
+    // Penunjang laboratorium
+    const labGroups = [];
+    const labIndex = {};
+    for (const r of labRows || []) {
+      const key = `${r.kd_jenis_prw}|${toDateStr(r.tgl_periksa)}|${r.jam}`;
+      if (!(key in labIndex)) {
+        labIndex[key] = labGroups.length;
+        labGroups.push({ name: cleanText(r.nm_perawatan) || 'Pemeriksaan Lab', details: [] });
+      }
+      const nama = cleanText(r.Pemeriksaan);
+      const nilai = cleanText(r.nilai);
+      if (nama && nilai) {
+        const satuan = cleanText(r.satuan);
+        labGroups[labIndex[key]].details.push(`${nama}: ${nilai}${satuan ? ` ${satuan}` : ''}`);
+      }
+    }
+    for (const group of labGroups) {
+      add('penunjang.lab', group.details.length ? `${group.name} — ${group.details.join('; ')}` : group.name);
+    }
+    if (!rows['penunjang.lab'].items.length) {
+      add('penunjang.lab', firstText(ranap.hasil_laborat, ralan.hasil_laborat));
+    }
+
+    // Penunjang radiologi
+    for (const r of radRows || []) {
+      const name = cleanText(r.nm_perawatan) || 'Pemeriksaan Radiologi';
+      const hasil = cleanText(r.hasil);
+      add('penunjang.rad', hasil ? `${name} — ${hasil}` : name);
+    }
+    if (!rows['penunjang.rad'].items.length) {
+      add('penunjang.rad', firstText(ranap.pemeriksaan_penunjang, ralan.pemeriksaan_penunjang));
+    }
+
+    // Diagnosis
+    for (const r of diagRows || []) {
+      const name = cleanText(r.nm_penyakit) || cleanText(r.kd_penyakit);
+      if (name) add('diagnosis.akhir', name);
+    }
+    if (!rows['diagnosis.akhir'].items.length) {
+      for (const value of [ranap.diagnosa_utama, ranap.diagnosa_sekunder, ranap.diagnosa_sekunder2, ranap.diagnosa_sekunder3, ranap.diagnosa_sekunder4, ralan.diagnosa_utama, ralan.diagnosa_sekunder, ralan.diagnosa_sekunder2, ralan.diagnosa_sekunder3, ralan.diagnosa_sekunder4]) {
+        add('diagnosis.akhir', value);
+      }
+    }
+
+    // Tindakan / prosedur
+    for (const r of procRows || []) {
+      const name = cleanText(r.deskripsi_panjang) || cleanText(r.kode);
+      if (name) add('tindakan', name);
+    }
+    if (!rows.tindakan.items.length) {
+      add('tindakan', firstText(ranap.tindakan_dan_operasi, ranap.prosedur_utama, ranap.prosedur_sekunder, ranap.prosedur_sekunder2, ranap.prosedur_sekunder3, ralan.prosedur_utama, ralan.prosedur_sekunder, ralan.prosedur_sekunder2, ralan.prosedur_sekunder3));
+    }
+
+    // Farmasi
+    for (const r of [...(resepRows || []), ...(pemberianRows || [])]) {
+      const name = cleanText(r.nama_brng) || cleanText(r.kode_brng);
+      if (name) add('farmasi.obat_kunjungan', name);
+    }
+    if (!rows['farmasi.obat_kunjungan'].items.length) {
+      add('farmasi.obat_kunjungan', firstText(ranap.obat_di_rs));
+    }
+    add('farmasi.obat_pulang', firstText(ranap.obat_pulang, ralan.obat_pulang));
+
+    // Diet & edukasi
+    add('diet.rekomendasi', firstText(ranap.diet));
+    add('edukasi', firstText(ranap.edukasi));
+
+    // Kondisi pulang
+    add('kondisi_keluar', firstText(ranap.keadaan, ranap.ket_kondisi_pulang, ranap.ket_keadaan, ralan.kondisi_pulang));
+
+    // Rencana tindak lanjut
+    add('rtl', firstText(ranap.kontrol, ranap.ket_dilanjutkan, ranap.dilanjutkan, exam.rtl));
+
+    return { rows, omitted };
+  }
+
   static async getVisit(noRawat) {
     const rows = await safeQuery(
       `SELECT rp.no_rawat, rp.kd_dokter, rp.kd_poli, rp.tgl_registrasi, rp.jam_reg,
@@ -775,6 +1342,67 @@ class SatuSehatPlaybookService {
       }
     }
 
+    // Resume Medis (langkah 28): panel Isi resume, bagian tidak disertakan, pratinjau JSON, dan record terkirim.
+    const resumeSummary = await SatuSehatPlaybookService.buildResumeSummary(nomor);
+    const resumeRows = resumeDisplayRows(resumeSummary.rows);
+    const resumeOmittedLabels = Object.values(resumeSummary.omitted);
+    const resumeIncludedCount = resumeRows.reduce((sum, r) => sum + Number(r.count || 0), 0);
+    const maskedName = maskPatientName(visit.nm_pasien);
+    const visitDateText = formatVisitDateTime(toDateStr(visit.tgl_registrasi), visit.jam_reg);
+    const resumeEncounterShort = encounterId ? `${encounterId.slice(0, 8)}...` : 'belum ada';
+    const resumeTitle = `Resume Medis — ${maskedName || 'Pasien'} — RJ ${visitDateText}`;
+    const resumeDocumentDate = (() => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    })();
+    const resumeSentRecords = [];
+    for (const rec of manualByStep['penutupan.resume_medis'] || []) {
+      if (String(rec?.resource_type ?? '') !== 'Composition' || String(rec?.status ?? '') !== 'terkirim') continue;
+      let payload = {};
+      try {
+        payload = JSON.parse(String(rec?.payload ?? '')) || {};
+      } catch (error) {
+        payload = {};
+      }
+      const ref = String(rec?.resource_id ?? '').trim();
+      const remoteId = ref.startsWith('Composition/') ? ref.slice('Composition/'.length) : ref;
+      resumeSentRecords.push({
+        id: String(rec?.id ?? ''),
+        title: String(payload?.title ?? '').trim() || 'Resume Medis',
+        remote_id: remoteId,
+        short_id: remoteId ? `${remoteId.slice(0, 10)}...` : '-',
+        time_text: formatDateTimeShort(rec?.updated_at)
+      });
+    }
+    let resumePreviewJson = '';
+    try {
+      const resumeComposition = buildResumeCompositionResource({
+        patient_id: patientId,
+        practitioner_id: practitionerId,
+        encounter_id: encounterId,
+        organization_id: organizationId
+      }, resumeTitle, resumeDocumentDate, resumeSummary.rows);
+      resumePreviewJson = JSON.stringify(buildResumeBundle(resumeComposition), null, 2);
+    } catch (error) {
+      resumePreviewJson = '';
+    }
+    const resumePanel = {
+      visit_label: `${maskedName || 'Pasien'} — RJ ${visitDateText} · ${resumeEncounterShort}`,
+      encounter_id: encounterId,
+      encounter_text: encounterId ? `Encounter/${resumeEncounterShort}` : 'Encounter belum ada',
+      title: resumeTitle,
+      document_date: resumeDocumentDate,
+      sections: resumeRows.map((r) => ({ key: r.key, path: r.path, preview: r.preview, count: r.count })),
+      included_count: resumeIncludedCount,
+      omitted_count: resumeOmittedLabels.length,
+      omitted_text: resumeOmittedLabels.join(', '),
+      preview_json: resumePreviewJson,
+      sent_records: resumeSentRecords,
+      sent_count: resumeSentRecords.length,
+      can_send: resumeIncludedCount > 0 && Boolean(encounterId)
+    };
+
     const remainingTypeCounts = { ...sentTypeCounts };
     const built = [];
     for (const step of STEPS) {
@@ -1006,6 +1634,11 @@ class SatuSehatPlaybookService {
       }
       if (step.id === 'penunjang.lab_hasil') {
         row.lab_hasil = { groups: labResultGroups };
+      }
+
+      // Resume Medis (langkah 28): panel khusus Composition.
+      if (step.id === 'penutupan.resume_medis') {
+        row.resume_medis = resumePanel;
       }
 
       // Masuk Ruang Pemeriksaan (2b): kartu "Kunjungan berjalan" dari Encounter SATUSEHAT.

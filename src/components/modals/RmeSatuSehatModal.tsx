@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Braces, Check, ChevronDown, Clock, Copy, HeartPulse, Loader2, MapPin, RefreshCw, Network } from 'lucide-react';
+import { BookOpen, Braces, Check, CheckCircle2, ChevronDown, Clock, Code2, Copy, FileText, HeartPulse, Loader2, MapPin, RefreshCw, Network } from 'lucide-react';
 import { API_URLS } from '@/config/api';
 
 interface RmeSatuSehatModalProps {
@@ -163,6 +163,32 @@ interface BoardStep {
     updated_at: string;
   }>;
   manual_count?: number;
+  resume_medis?: {
+    visit_label?: string;
+    encounter_id?: string;
+    encounter_text?: string;
+    title?: string;
+    document_date?: string;
+    sections?: Array<{
+      key?: string;
+      path?: string;
+      preview?: string;
+      count?: number;
+    }>;
+    included_count?: number;
+    omitted_count?: number;
+    omitted_text?: string;
+    preview_json?: string;
+    sent_records?: Array<{
+      id?: string;
+      title?: string;
+      remote_id?: string;
+      short_id?: string;
+      time_text?: string;
+    }>;
+    sent_count?: number;
+    can_send?: boolean;
+  };
 }
 
 interface BoardCluster {
@@ -237,7 +263,7 @@ const JsonNode: React.FC<{ label?: string; isIndex?: boolean; value: unknown; de
   const closeBracket = isArray ? ']' : '}';
 
   return (
-    <div className="font-mono text-xs leading-5">
+    <div className="min-w-0 font-mono text-xs leading-5">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -281,7 +307,7 @@ const JsonViewer: React.FC<{ title: string; data: unknown }> = ({ title, data })
   };
 
   return (
-    <div className="rounded-lg border">
+    <div className="min-w-0 rounded-lg border">
       <div className="flex items-center justify-between gap-2 bg-muted/40 px-3 py-2">
         <button
           type="button"
@@ -298,7 +324,7 @@ const JsonViewer: React.FC<{ title: string; data: unknown }> = ({ title, data })
         </Button>
       </div>
       {open && (
-        <div className="max-h-96 overflow-auto bg-card p-3">
+        <div className="max-h-96 min-w-0 overflow-auto bg-card p-3">
           <JsonNode value={data} depth={0} />
         </div>
       )}
@@ -312,6 +338,154 @@ const renderKv = (label: string, value?: string) => {
     <div className="flex gap-2 text-xs">
       <span className="min-w-[110px] font-semibold text-muted-foreground">{label}</span>
       <span className="break-all">{value}</span>
+    </div>
+  );
+};
+
+const ResumeMedisCard: React.FC<{ step: BoardStep }> = ({ step }) => {
+  const [open, setOpen] = useState(true);
+  const [showJson, setShowJson] = useState(false);
+  const resume = step.resume_medis;
+  if (!resume) return null;
+
+  const sections = resume.sections || [];
+  const sentRecords = resume.sent_records || [];
+  const includedCount = resume.included_count ?? 0;
+  const sentCount = resume.sent_count ?? 0;
+
+  return (
+    <div className="min-w-0 overflow-hidden rounded-md border border-blue-300 bg-card p-2.5 dark:border-blue-800">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <h5 className="text-sm font-semibold">
+          <span className="mr-2 inline-block rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">
+            {step.code || '28'}
+          </span>
+          {step.label}
+          <small className="ml-1 font-mono text-xs font-normal text-muted-foreground">
+            {step.resource_label || 'Composition'}
+          </small>
+        </h5>
+        <span className="flex items-center gap-2">
+          {sentCount > 0 ? (
+            <span className="inline-flex items-center gap-1 rounded bg-green-100 px-2 py-0.5 text-[11px] font-semibold text-green-800 dark:bg-green-900/40 dark:text-green-300">
+              <CheckCircle2 className="h-3 w-3" />
+              {sentCount} terkirim
+            </span>
+          ) : (
+            <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+              Belum terkirim
+            </span>
+          )}
+          <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? '' : '-rotate-90'}`} />
+        </span>
+      </button>
+
+      {open && (
+        <div className="mt-2 space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Composition yang merangkum seluruh kunjungan. Kirim paling akhir, setelah semua data lain masuk.
+          </p>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold">Kunjungan</label>
+            <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{resume.visit_label || '-'}</div>
+            <span className="mt-1 block text-[11px] text-muted-foreground">
+              1 kunjungan pada alur ini · {resume.encounter_text || 'Encounter belum ada'}
+            </span>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Judul Dokumen</label>
+              <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{resume.title || '-'}</div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Tanggal Dokumen</label>
+              <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{resume.document_date || '-'}</div>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-md border">
+            <div className="flex items-center gap-1.5 border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
+              <BookOpen className="h-3.5 w-3.5 text-blue-600" />
+              Isi resume ({includedCount} resource)
+            </div>
+            {includedCount === 0 || sections.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-muted-foreground">
+                Belum ada resource terkirim untuk kunjungan ini.
+              </div>
+            ) : (
+              sections.map((sec, index) => (
+                <div
+                  key={sec.key || index}
+                  className="flex items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">{sec.path}</div>
+                    <div className="text-[11px] text-muted-foreground break-words">{sec.preview}</div>
+                  </div>
+                  <span className="inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-full bg-muted px-2 text-[11px] font-semibold text-muted-foreground">
+                    {sec.count ?? 0}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          {(resume.omitted_count ?? 0) > 0 && (
+            <p className="text-[11px] text-muted-foreground">
+              Tidak disertakan ({resume.omitted_count}): {resume.omitted_text} — belum punya bagian padanan pada struktur resume koleksi resmi.
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowJson((prev) => !prev)}>
+              <Code2 className="mr-1.5 h-3.5 w-3.5" />
+              {showJson ? 'Sembunyikan JSON' : 'Lihat JSON'}
+            </Button>
+          </div>
+
+          {showJson && (
+            <pre className="block max-h-80 w-full max-w-full overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-900 p-3 font-mono text-[11px] leading-5 text-slate-200">
+              {resume.preview_json || 'Pratinjau JSON belum tersedia.'}
+            </pre>
+          )}
+
+          {sentCount > 0 && (
+            <div className="overflow-hidden rounded-md border">
+              <div className="flex items-center gap-1.5 border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
+                <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                Sudah terkirim ({sentCount})
+              </div>
+              {sentRecords.map((s, index) => (
+                <div
+                  key={s.id || index}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 last:border-b-0"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span className="break-words">{s.title}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                    <code className="rounded bg-muted px-1.5 py-0.5" title={s.remote_id}>{s.short_id}</code>
+                    {s.time_text && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {s.time_text}
+                      </span>
+                    )}
+                    <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -413,7 +587,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
     const total = groups.reduce((sum, group) => sum + (group.count || group.items?.length || 0), 0);
 
     return (
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <div className="rounded-lg border bg-muted/40 p-3">
           <div className="mb-2 text-sm font-bold">
             Encounter <code>{enc.id}</code>{' '}
@@ -508,7 +682,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
     }
 
     return (
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <div className="rounded-lg border bg-muted/40 p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <strong className="text-sm">Kunjungan Rawat Jalan · {boardData.no_rawat}</strong>
@@ -542,7 +716,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
         {(boardData.clusters || []).map((cluster) => {
           const isCollapsed = Boolean(collapsed[cluster.key]);
           return (
-            <div key={cluster.key} className="rounded-lg border">
+            <div key={cluster.key} className="min-w-0 overflow-hidden rounded-lg border">
               <button
                 type="button"
                 onClick={() => toggleCluster(cluster.key)}
@@ -558,8 +732,11 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
               </button>
               {!isCollapsed && (
                 <div className="space-y-2 p-2">
-                  {cluster.steps.map((step) => (
-                    <div key={step.id} className="rounded-md border bg-card p-2.5">
+                  {cluster.steps.map((step) =>
+                    step.id === 'penutupan.resume_medis' ? (
+                      <ResumeMedisCard key={step.id} step={step} />
+                    ) : (
+                    <div key={step.id} className="min-w-0 overflow-hidden rounded-md border bg-card p-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h5 className="text-sm font-semibold">
                           {step.code && (
@@ -833,7 +1010,8 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
                         </div>
                       ) : null}
                     </div>
-                  ))}
+                    )
+                  )}
                 </div>
               )}
             </div>
@@ -854,7 +1032,7 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
           </DialogTitle>
         </DialogHeader>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
           <TabsList className="mb-3">
             <TabsTrigger value="erm">
               <HeartPulse className="mr-2 h-4 w-4" />
@@ -866,11 +1044,11 @@ export const RmeSatuSehatModal: React.FC<RmeSatuSehatModalProps> = ({
             </TabsTrigger>
           </TabsList>
 
-          <div className="max-h-[65vh] overflow-y-auto pr-1">
-            <TabsContent value="erm" className="mt-0">
+          <div className="max-h-[65vh] min-w-0 overflow-y-auto overflow-x-hidden pr-1">
+            <TabsContent value="erm" className="mt-0 min-w-0">
               {renderErm()}
             </TabsContent>
-            <TabsContent value="simrs" className="mt-0">
+            <TabsContent value="simrs" className="mt-0 min-w-0">
               {renderBoard()}
             </TabsContent>
           </div>
